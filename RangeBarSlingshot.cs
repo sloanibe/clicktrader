@@ -59,8 +59,8 @@ namespace PowerLanguage.Indicator
             m_Cycle = Plot("Directional cycle", EPlotShapes.Line, Color.DodgerBlue, 3);
             m_Fast = Plot("RangeBar Slingshot", EPlotShapes.Line, Color.LimeGreen, 2);
             m_Zero = Plot("Zero", EPlotShapes.Line, Color.Gray, 1);
-            m_Upper = Plot("Short pullback +", EPlotShapes.Line, Color.Magenta, 2);
-            m_Lower = Plot("Long pullback -", EPlotShapes.Line, Color.Cyan, 2);
+            m_Upper = Plot("Short pullback +", EPlotShapes.Line, Color.DarkBlue, 3);
+            m_Lower = Plot("Long pullback -", EPlotShapes.Line, Color.DarkRed, 3);
             m_LoadLong = Plot("Long loaded", EPlotShapes.Point, Color.Orange, 5);
             m_LoadShort = Plot("Short loaded", EPlotShapes.Point, Color.Orange, 5);
             m_Long = Plot("LONG release", EPlotShapes.Point, Color.DodgerBlue, 11);
@@ -76,6 +76,7 @@ namespace PowerLanguage.Indicator
 
         protected override void StartCalc()
         {
+            Output.WriteLine("RangeBar Slingshot LEVEL STYLE v2: +{0} DarkBlue, -{0} DarkRed, width 3.", PullbackLevel);
             m_Engine = new SlingshotEngine(new Settings {
                 Range = RangeTicks, Lookback = MomentumLookback, FastPeriod = FastLength,
                 CyclePeriod = CycleLength, EmaFastPeriod = FastEmaLength, EmaSlowPeriod = SlowEmaLength,
@@ -101,7 +102,10 @@ namespace PowerLanguage.Indicator
             m_Fast.Set(visible ? r.Fast : Double.NaN, closed ? Color.LimeGreen : Color.DarkSeaGreen);
             m_Cycle.Set(visible ? r.Cycle : Double.NaN, closed ? cycleColor : Color.SlateGray);
             m_Stretch.Set(visible && ShowStretchHistogram ? r.Fast - r.Cycle : Double.NaN);
-            m_Zero.Set(0); m_Upper.Set(PullbackLevel); m_Lower.Set(-PullbackLevel);
+            m_Zero.Set(0);
+            // Apply both color and weight per bar, including saved instances.
+            m_Upper.Set(PullbackLevel, Color.DarkBlue, 3);
+            m_Lower.Set(-PullbackLevel, Color.DarkRed, 3);
             m_LoadLong.Set(closed && r.LoadedLong ? -PullbackLevel : Double.NaN);
             m_LoadShort.Set(closed && r.LoadedShort ? PullbackLevel : Double.NaN);
             m_Long.Set(closed && r.Long ? r.Fast : Double.NaN);

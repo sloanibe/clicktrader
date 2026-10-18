@@ -62,7 +62,7 @@ def main():
     price.set_title("Raw four-tick range bars and the indicator's close-based EMAs", loc="left", fontsize=11)
     osc.axhline(0, color="#64748b", linewidth=.8)
     for level in (-20, 20):
-        osc.axhline(level, color="#ff00ff" if level > 0 else "#00ffff", linewidth=1.8)
+        osc.axhline(level, color="#00008b" if level > 0 else "#8b0000", linewidth=2.4)
     osc.plot(fast, color="#16a34a", linewidth=1.8, label="Fast price momentum")
     for i in range(1, len(cycle)):
         color = "#2563eb" if cycle[i] >= 8 else "#dc3545" if cycle[i] <= -8 else "#94a3b8"

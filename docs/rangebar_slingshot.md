@@ -151,7 +151,7 @@ not the earlier HA body calculation.
    Applying it to HA bars is not supported. Native chart quotes may be trades,
    bid, or ask according to chart settings; OHLC are not necessarily fill prices.
 3. Green is fast momentum; the thick cycle is blue >= +8, red <= -8, gray
-   between. Thicker magenta/cyan lines mark +20/-20. Orange dots at +/-20 indicate loading. Large blue/red dots show
+   between. Thicker dark blue/dark red lines mark +20/-20. Orange dots at +/-20 indicate loading. Large blue/red dots show
    completed LONG/SHORT releases; gold dots show the subsequent cycle return.
    A gray cycle can retain the sign required to finish a previous setup.
 4. Default signals include both directions. SignalDirection can restrict them.
@@ -165,6 +165,14 @@ not the earlier HA body calculation.
    setting. Only completed last-bar releases are eligible, with the touched
    EMA length in the message. Duplicate callbacks preserve markers without
    duplicate event alerts; platform recalculation alert settings still apply.
+
+### Verify the horizontal level styling
+
+The +/-PullbackLevel plots set dark blue/dark red and width 3 on every calculation,
+using `Set(value, color, width)`, not just creation defaults. The Output window
+prints `RangeBar Slingshot LEVEL STYLE v2` when calculation starts. The relevant
+Style entries are `Short pullback +` and `Long pullback -`; both must be visible
+Line plots. This version message verifies loaded code, not the rendered chart.
 
 ## Validation
 

@@ -141,7 +141,7 @@ Missing intervals mean the stated wall-clock durations are approximate.
    `ChartBarsAreHeikinAshi = true`. The main plot name is **RangeBar-HA-Slingshot**;
    the C# class omits hyphens because they are invalid identifier characters.
 3. Green line is fast HA momentum; thick blue/red/gray line is the cycle.
-   Thicker magenta/cyan reference lines mark +20/-20, with a gray zero baseline. Orange dots show a
+   Thicker dark blue/dark red reference lines mark +20/-20, with a gray zero baseline. Orange dots show a
    loaded spring; large blue/red dots show LONG/SHORT releases. Gold dots show
    the first subsequent return into the cycle.
 4. Continue using the **range chart's** 8/24 EMA trend/location filter. The
@@ -160,6 +160,19 @@ Gaps over ResetGapSeconds, backwards timestamps, or nonconsecutive bar numbers
 clear normalization, cycle history, smoothing, and setup state, followed by a
 new warm-up. Ordinary-OHLC HA recursion retains its prior completed HA values
 across time gaps. Historical recalculations/settings changes rebuild all state.
+
+### Verify the horizontal level styling
+
+The +/-PullbackLevel plots explicitly set dark blue/dark red **and width 3**
+on every calculation using `Set(value, color, width)`, as well as their creation
+defaults. At calculation start the Output window prints
+`RangeBar-HA-Slingshot LEVEL STYLE v2` with the level and width. This confirms
+that this revision is running; compilation alone does not confirm chart rendering.
+If that message is absent, check the actual applied study and copied source.
+In Format Indicator > Style, the relevant plots are `Short pullback +` and
+`Long pullback -`; they must be visible Line plots. Chart grid lines and manually
+added reference lines are separate objects. If the message is present but the
+levels remain wrong, inspect those plot settings and a current chart screenshot.
 
 ## Verification and interpretation
 
