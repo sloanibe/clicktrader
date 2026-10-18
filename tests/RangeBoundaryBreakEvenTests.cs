@@ -14,7 +14,7 @@ class RangeBoundaryBreakEvenTests {
     BarData Bars = new BarData();
     StrategyData StrategyInfo = new StrategyData();
     bool AutoProtectiveStopOn1BarProfit = true, m_SessionProfitRuleActive = true, m_KillModeActive;
-    bool m_OppositeColorProfitArmed;
+    bool m_OppositeColorProfitArmed, m_RecoveryModeActive;
     double m_ProtectiveStopPrice, m_ProfitTargetPrice, m_OppositeColorStopPrice;
     double rangeTicks = 4;
     Order m_BuyExitStop = new Order(), m_SellExitStop = new Order();
@@ -75,9 +75,10 @@ class RangeBoundaryBreakEvenTests {
             trade.Bars.Close[0] = boundary;
             trade.UpdateRangeBoundaryBreakEven(side, tick);
             Check(trade.m_ProtectiveStopPrice == entry + side * tick, "never loosen a tighter stop");
-            foreach (string gate in new[] {"disabled", "flat", "legacy", "kill", "historical", "range", "entry", "not favorable"}) {
+            foreach (string gate in new[] {"recovery", "disabled", "flat", "legacy", "kill", "historical", "range", "entry", "not favorable"}) {
                 trade.m_ProtectiveStopPrice = originalStop;
                 trade.AutoProtectiveStopOn1BarProfit = gate != "disabled";
+                trade.m_RecoveryModeActive = gate == "recovery";
                 trade.m_SessionProfitRuleActive = gate != "legacy";
                 trade.m_KillModeActive = gate == "kill";
                 trade.Bars.LastBarOnChart = gate != "historical";

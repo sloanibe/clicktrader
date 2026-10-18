@@ -28,6 +28,7 @@ class SessionProfitRuleTests {
     StrategyData StrategyInfo = new StrategyData();
     CloseOrder m_CloseLongNextBar = new CloseOrder(), m_CloseShortNextBar = new CloseOrder();
     bool m_SessionProfitRuleActive = true, m_RecoveryModeActive = true;
+    bool m_RecoveryProjectionArmed;
     bool UseOppositeColorExitForProfits, m_ColorCloseExitRequested, m_OppositeColorProfitArmed;
     int m_ProfitRuleEntryBar = 10;
     double m_OppositeColorStopPrice, m_ProtectiveStopPrice, m_ProfitTargetPrice;
@@ -89,86 +90,76 @@ class SessionProfitRuleTests {
             Check(target != null, "nonnegative preview recreates target");
 
             var recovery = new SessionProfitRuleTests();
-            recovery.Bars.Open[0] = 100 + side;
-            recovery.Bars.Close[0] = 100 + side * .25;
-            recovery.UpdateSessionProfitExit(side, .25);
-            Check(!recovery.m_ColorCloseExitRequested, "forming profitable opposite bar cannot exit");
-            Check(recovery.recoveryProjection == 100,
-                  "recovery shows exact reversal completion without extra tick");
-            recovery.SubmitActiveExitOrders(side);
-            Check(!recovery.m_OppositeColorProfitArmed &&
-                  recovery.m_ColorTrailLongStop.Sends + recovery.m_ColorTrailShortStop.Sends == 0,
-                  "break-even projection does not arm native profit stop");
-            recovery.Bars.High[0] += .5;
-            recovery.Bars.Low[0] -= .5;
-            recovery.UpdateSessionProfitExit(side, .25);
-            Check(recovery.recoveryProjection == (side > 0 ? 100.5 : 99.5),
-                  "recovery projection follows favorable extreme on both sides");
-            recovery.SubmitActiveExitOrders(side);
+            recovery.m_ProtectiveStopPrice = 100 - side * 2.25;
             var trail = side > 0 ? recovery.m_ColorTrailLongStop : recovery.m_ColorTrailShortStop;
-            Check(recovery.m_OppositeColorProfitArmed && trail.Sends == 1 &&
-                  trail.Price == 100 + side * .5, "correct native recovery stop submitted");
-            recovery.Bars.High[0] -= .25;
-            recovery.Bars.Low[0] += .25;
-            recovery.UpdateSessionProfitExit(side, .25);
-            Check(recovery.m_OppositeColorStopPrice == 100 + side * .5 &&
-                  recovery.recoveryProjection == recovery.m_OppositeColorStopPrice,
-                  "stop and its guide never loosen when bar extremes retreat");
-            recovery.Bars.High[0] += 1;
-            recovery.Bars.Low[0] -= 1;
+            foreach (int profitTicks in new[] {-1, 0, 1, 4}) {
+                recovery.Bars.High[0] = 120;
+                recovery.Bars.Low[0] = 80;
+                recovery.Bars.Close[0] = 100 + side * profitTicks * .25;
+                recovery.UpdateSessionProfitExit(side, .25);
+                recovery.SubmitActiveExitOrders(side);
+                Check(!recovery.m_OppositeColorProfitArmed && recovery.recoveryProjection == null && trail.Sends == 0,
+                      "live profit below five ticks cannot arm trail despite old extremes");
+            }
+            foreach (int profitTicks in new[] {5, 8, 12}) {
+                recovery.Bars.Close[0] = 100 + side * profitTicks * .25;
+                recovery.UpdateSessionProfitExit(side, .25);
+                recovery.SubmitActiveExitOrders(side);
+                Check(recovery.m_OppositeColorProfitArmed && trail.Price == 100 + side * (profitTicks - 5) * .25,
+                      "native stop follows favorable live price at range plus one tick distance");
+                Check(recovery.recoveryProjection == trail.Price, "guide matches actual stop order");
+                recovery.Bars.CurrentBar++;
+            }
+            int sends = trail.Sends;
+            recovery.Bars.Close[0] = 100 + side * 10 * .25;
+            recovery.Bars.Status = EBarState.Close;
+            recovery.Bars.Open[0] = 100 + side * 11 * .25;
             recovery.UpdateSessionProfitExit(side, .25);
             recovery.SubmitActiveExitOrders(side);
-            Check(trail.Price == 100 + side * 1.25,
-                  "native stop tightens as price continues in trade direction");
-            recovery.rangeTicks = 0;
-            recovery.UpdateSessionProfitExit(side, .25);
-            Check(recovery.recoveryProjection == null, "unknown range clears recovery projection");
-            recovery.rangeTicks = 4;
-            recovery.Bars.Status = EBarState.Close;
-            foreach (int resultTicks in new[] {-17, -9, -8, -1, 0}) {
-                recovery.Bars.Close[0] = 100 + side * resultTicks * .25;
+            Check(trail.Price == 100 + side * 7 * .25 && trail.Sends == sends + 1,
+                  "new bar and retracement cannot loosen range plus one tick stop");
+            Check(recovery.m_CloseLongNextBar.Sends + recovery.m_CloseShortNextBar.Sends == 0 &&
+                  !recovery.m_ColorCloseExitRequested, "opposite color close never sends recovery market exit");
+            foreach (int resetTicks in new[] {0, -1}) {
+                recovery.Bars.Close[0] = 100 + side * resetTicks * .25;
                 recovery.UpdateSessionProfitExit(side, .25);
-                Check(!recovery.m_ColorCloseExitRequested,
-                      "losing or break-even opposite close leaves loss exit to protective stop");
-                Check(recovery.recoveryProjection.HasValue,
-                      "projection remains visible before trade becomes profitable");
-                Check(recovery.m_CloseLongNextBar.Sends + recovery.m_CloseShortNextBar.Sends == 0,
-                      "no recovery market order at a loss or break-even");
-            }
-            Check(recovery.m_OppositeColorStopPrice == 100 + side * 1.25,
-                  "armed profitable stop remains through retracement");
-            recovery.Bars.Close[0] = recovery.Bars.Open[0];
-            recovery.UpdateSessionProfitExit(side, .25);
-            Check(!recovery.m_ColorCloseExitRequested, "profitable doji cannot exit");
-            recovery.Bars.Close[0] = 100 + side * 1.25;
-            recovery.UpdateSessionProfitExit(side, .25);
-            Check(!recovery.m_ColorCloseExitRequested, "profitable same color cannot exit");
-            recovery.Bars.Close[0] = 100 + side * .25;
-            recovery.Bars.CurrentBar = recovery.m_ProfitRuleEntryBar;
-            recovery.UpdateSessionProfitExit(side, .25);
-            Check(!recovery.m_ColorCloseExitRequested, "entry bar cannot request profit exit");
-            recovery.Bars.CurrentBar++;
-            recovery.UpdateSessionProfitExit(side, .25);
-            Check(recovery.m_ColorCloseExitRequested, "later profitable opposite close requests exit");
-            Check((side > 0 ? recovery.m_CloseLongNextBar.Sends : recovery.m_CloseShortNextBar.Sends) == 1,
-                  "correct profit close order submitted");
-            recovery.Bars.Status = EBarState.Open;
-            foreach (int resultTicks in new[] {-1, 0}) {
-                recovery.Bars.Close[0] = 100 + side * resultTicks * .25;
+                sends = trail.Sends;
+                recovery.SubmitActiveExitOrders(side);
+                Check(!recovery.m_RecoveryProjectionArmed && !recovery.m_OppositeColorProfitArmed &&
+                      recovery.recoveryProjection == null && recovery.m_OppositeColorStopPrice == 0 && trail.Sends == sends,
+                      "break-even or loss resets guide and stops submitting recovery stop");
+                recovery.Bars.Close[0] = 100 + side * 4 * .25;
                 recovery.UpdateSessionProfitExit(side, .25);
-                Check((side > 0 ? recovery.m_CloseLongNextBar.Sends : recovery.m_CloseShortNextBar.Sends) == 1,
-                      "pending profit exit cannot resend at a loss or break-even");
+                Check(!recovery.m_OppositeColorProfitArmed, "four ticks cannot rearm stop after reset");
+                recovery.Bars.Close[0] = 100 + side * 5 * .25;
+                recovery.UpdateSessionProfitExit(side, .25);
+                recovery.SubmitActiveExitOrders(side);
+                Check(trail.Price == 100 && recovery.m_OppositeColorProfitArmed,
+                      "fresh five tick profit rearms range plus one tick trail");
             }
-            recovery.Bars.Close[0] = 100 + side * .25;
-            recovery.UpdateSessionProfitExit(side, .25);
-            Check((side > 0 ? recovery.m_CloseLongNextBar.Sends : recovery.m_CloseShortNextBar.Sends) == 2,
-                  "pending exit resends while still profitable");
+            Check(recovery.m_ProtectiveStopPrice == 100 - side * 2.25,
+                  "original protective stop remains unchanged");
+            // Different chart ranges must produce different native distances.
+            foreach (int chartRange in new[] {4, 5, 8, 12}) {
+                var sized = new SessionProfitRuleTests();
+                sized.rangeTicks = chartRange;
+                sized.Bars.Close[0] = 100 + side * 20 * .25;
+                sized.UpdateSessionProfitExit(side, .25);
+                sized.SubmitActiveExitOrders(side);
+                var sizedStop = side > 0 ? sized.m_ColorTrailLongStop : sized.m_ColorTrailShortStop;
+                Check(sizedStop.Price == 100 + side * (20 - chartRange - 1) * .25,
+                      "trailing distance uses chart range plus one tick");
+            }
+            var unknown = new SessionProfitRuleTests();
+            unknown.rangeTicks = 0;
+            unknown.Bars.Close[0] = 100 + side * 2;
+            unknown.UpdateSessionProfitExit(side, .25);
+            unknown.SubmitActiveExitOrders(side);
+            Check(!unknown.m_OppositeColorProfitArmed && unknown.recoveryProjection == null,
+                  "unknown range cannot submit trailing stop");
             recovery.UpdateSessionProfitExit(0, .25);
-            Check(recovery.recoveryProjection == null, "flat clears recovery projection");
-            Check(!recovery.m_OppositeColorProfitArmed && recovery.m_OppositeColorStopPrice == 0,
-                  "flat clears native trail state");
-            Check(recovery.m_CloseLongNextBar.Sends + recovery.m_CloseShortNextBar.Sends == 2,
-                  "flat position sends no close");
+            Check(!recovery.m_OppositeColorProfitArmed && !recovery.m_RecoveryProjectionArmed &&
+                  recovery.recoveryProjection == null, "flat clears trail and guide");
             var profitable = new SessionProfitRuleTests();
             profitable.m_RecoveryModeActive = false;
             profitable.Bars.Status = EBarState.Close;

@@ -8,13 +8,13 @@ Shift entry stop orders use the recorded name `manual`; pin-bar entries use
 `pin bar`. `RangeBar-TradeHistory` uses the entry's recorded name for `M` or `P`
 labels on both endpoints. Existing unnamed/shared-name history keeps `T` labels.
 
-Shift and pin-bar trades use the same P&L rule. At entry fill, the signal latches the shared session P&L category from its pre-fill snapshot. Zero or positive P&L receives a 4-tick limit target from the actual average fill; negative P&L receives no fixed profit target and uses a color-change trailing stop, with the profitable opposing-color close exit retained as a fallback. For a long, that means close below open; for a short, close above open. A doji does not trigger an exit. There is no minimum favorable move or extra confirmation tick for this exit, and the protective stop remains active. The rule remains fixed through that trade and is independent of F4's legacy EMA profit setting.
+Shift and pin-bar trades latch the session P&L category at entry. Zero or positive P&L receives a four-tick limit target; negative P&L receives no fixed target and uses a native recovery trailing stop at one chart range plus one tick. This category stays fixed through the trade and is independent of F4.
 
-During a negative-session trade, a blue dashed `PROJECTED OPPOSITE CLOSE` guide shows the forming bar's reversal completion: the live high minus one range for a long, or the live low plus one range for a short. It updates as the bar's extremes move, including before the trade becomes profitable. Once the projected completion would exit at a profit, a native stop is armed at that exact level and the guide reads `COLOR CHANGE TRAILING STOP`. The stop and its guide ratchet upward for longs or downward for shorts and never loosen on a retracement or a new bar. There is no five-tick arming threshold or extra confirmation tick in recovery. The stop can execute when its price is reached without waiting for a bar-close calculation; the profitable opposite-color close exit remains as a fallback and the original protective stop stays active. The guide and trail state clear when the position becomes flat.
+The recovery stop activates when live chart price first reaches five ticks of profit from the actual average fill. For shorts it trails one range plus one tick above the lowest observed live price; longs mirror this one range plus one tick below the highest price. It ratchets across bars and never loosens while active. Earlier pre-fill bar extremes cannot activate or tighten it. The blue dashed `RECOVERY TRAILING STOP (RANGE + 1T)` line shows the actual native stop price. No opposite-color bar-close market exit is submitted in recovery. At break-even or a loss, recovery trail submission and the line reset; a fresh five ticks of profit is required to reactivate. The original protective loss stop remains active, automatic break-even promotion stays disabled in recovery, and manual stop adjustments remain available. On a four-tick chart the trailing distance is five ticks, placing the stop at entry when activated at exactly +5 ticks. Stop execution can still slip.
 
 When the entry fills, the projected guides are removed and the solid trade-control lines use the actual average fill price. With `ProtectiveStopLossTicks = 0`, the protective stop is two ranges plus one tick for all setups; a positive value supplies a fixed tick distance.
 
-Verify both long and short entries in MultiCharts with session P&L below, at, and above zero. Confirm moving previews, fill-based stop and target levels, no fixed target in negative P&L, exits only on confirmed opposite-color closes, and preview cleanup on cancellation or fill. `python3 tools/check_four_tick_pinbar.py` exercises the production projection and session-profit helpers with recorded broker/drawing calls.
+Verify both long and short entries in MultiCharts with session P&L below, at, and above zero. Confirm moving previews, fill-based stop and target levels, no fixed target in negative P&L, native trailing stops at one range plus one tick in recovery without waiting for opposite-color closes, and preview cleanup on cancellation or fill. `python3 tools/check_four_tick_pinbar.py` exercises the production projection and session-profit helpers with recorded broker/drawing calls.
 
 ## Automatic range and stop settings
 
@@ -44,7 +44,8 @@ against its own immediately preceding bar, including an invalidated pin.
 ## Automatic break-even from the actual fill
 
 `AutoProtectiveStopOn1BarProfit` is enabled by default for manual and pin-bar
-trades. While the position remains open, the current chart price must move one
+trades outside negative-session recovery. Recovery retains its original protective stop
+unless manually adjusted. While a non-recovery position remains open, the current chart price must move one
 full chart range in favor from the actual average entry price. On a four-tick
 chart, longs trigger at entry plus four ticks and shorts at entry minus four
 ticks. Adverse excursions and new bars never change that reference: recovering

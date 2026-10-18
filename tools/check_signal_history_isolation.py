@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Ensure signal changes stay within explicitly approved trading/history edits."""
 from pathlib import Path
+import hashlib
 import re
 import subprocess
 from check_four_tick_pinbar import method
@@ -45,6 +46,26 @@ def remove_annotations(source):
 def main():
     original = subprocess.check_output(['git', 'show', 'f470557:RangeBarTrading.cs'], cwd=ROOT, text=True)
     current = (ROOT / 'RangeBarTrading.cs').read_text()
+    # Recovery now uses the documented five-tick activation and range-plus-one
+    # native trail. Verify the exact reviewed implementations before restoring
+    # their earlier versions for the existing whole-strategy comparison. Fixed
+    # revisions keep this audit independent of the current branch HEAD.
+    recovery_baseline = subprocess.check_output(
+        ['git', 'show', 'a09f669:RangeBarTrading.cs'], cwd=ROOT, text=True)
+    recovery_methods = {
+        'UpdateSessionProfitExit': '44768e571e3b23261b5cf86984d1dd23fd1d6f862dad3d3a0a7ba40a2d74c0ea',
+        'UpdateRecoveryColorStopProjection': '881c1135c5df71b33ddc119414246529dd570880a254562187acbe13f554b57f',
+    }
+    for name, expected in recovery_methods.items():
+        implementation = method(current, name)
+        assert hashlib.sha256(implementation.encode()).hexdigest() == expected, \
+            f'Unreviewed recovery implementation: {name}'
+        current = current.replace(implementation, method(recovery_baseline, name), 1)
+    declaration = '        private bool m_RecoveryProjectionArmed = false;\n'
+    assert current.count(declaration) == 1
+    current = current.replace(declaration, '', 1)
+    current, reset_count = re.subn(r'(?m)^ +m_RecoveryProjectionArmed = false;\n', '', current)
+    assert reset_count == 3, 'Recovery activation must reset on entry, flat, and strategy reset'
     for start, end in (
         ('        // BEGIN HISTORY PNL STATE', '        // END HISTORY PNL STATE'),
         ('        // BEGIN HISTORY PNL METHODS', '        // END HISTORY PNL METHODS'),
@@ -213,12 +234,12 @@ def main():
         current = current.replace(method(current, name), '')
     # Ignore blank lines introduced by the bounded observer sections; preserve every other line.
     lines = lambda text: [line for line in text.splitlines() if line.strip()]
-    assert lines(current) == lines(original), 'Signal changed outside history, direction repair, legacy annotation removal, and shared confirmation pricing, pin validity guards, and range-boundary break-even plus history-based day P&L.'
+    assert lines(current) == lines(original), 'Signal changed outside approved history, entry, break-even, and reviewed recovery-trailing changes.'
     observer = (ROOT / 'RangeBarTrading.cs').read_text().split('// BEGIN HISTORY OBSERVER METHODS')[1].split('// END HISTORY OBSERVER METHODS')[0]
     assert not re.search(r'\b(?:GetActiveRangeTicks|SendEntryStop|CancelWorkingEntryOrders|SubmitActiveExitOrders)\s*\(', observer)
     assert 'RangeBarJournal.Append(' not in observer and 'RangeBarJournal.Read(' not in observer
     assert 'WaitForIdle(' not in observer and 'Thread.Sleep(' not in observer
-    print('PASS: only approved trading changes including shared confirmation pricing, pin validity guards, and range-boundary break-even plus history-based day P&L; history observer does no file I/O or waiting')
+    print('PASS: only approved trading changes including reviewed recovery trailing; history observer does no file I/O or waiting')
 
 
 if __name__ == '__main__':

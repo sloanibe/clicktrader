@@ -12,6 +12,10 @@
 .DS_Store
 Thumbs.db
 
+# Generated Python bytecode
+__pycache__/
+*.py[cod]
+
 # IDE specific files
 .vs/
 .idea/
