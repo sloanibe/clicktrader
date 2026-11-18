@@ -29,7 +29,8 @@ def main():
     suites = {
         "ClickModifierTests": ("HasModifier",),
         "TradeControlClickTests": ("IsTradeControlLineHit", "IsTradeControlHit"),
-        "PinBarArmingTests": ("ArmAutomatedEntryMode", "ToggleFourTickPinBarWatch",
+        "PinBarArmingTests": ("ArmAutomatedEntryMode", "Toggle24EmaBounceWatch", "ToggleShiftProjectionEntry",
+                              "ActivateEmergencyFlatten", "ActivateKillMode",
                               "IsEntryDirectionAllowed", "IsFourTickPinBarEmaOrderValid"),
         "ShiftManualEntryTests": ("GetConfirmedEntryPrice", "StartShiftProjectionEntry", "UpdateShiftProjectionEntry", "SubmitShiftProjectionEntryNow", "ClearShiftProjectionEntry", "SendEntryStop"),
         "NamedEntryOrderTests": ("CreateNamedEntryOrders", "IsEntryDirectionAllowed", "SendEntryStop", "IsEntryOrderName", "IsThisStrategyOrder", "IsWorkingOrder", "CancelWorkingEntryOrders"),
@@ -37,12 +38,13 @@ def main():
                                 "IsFourTickPinBarContextValid", "IsFourTickPinBarEmaOrderValid"),
         "PinBarInvalidationTests": ("GetConfirmedEntryPrice", "UpdatePinBarProjection", "ClearPinBarEntryIfActive"),
         "SessionProfitRuleTests": ("GetProfitTargetTicksForNewTrade", "GetSessionProfitTargetTicks",
-                                   "IsOpposingColorClose", "UpdateSessionProfitExit", "ClampAutomaticLossExitPrice",
+                                   "GetProtectiveStopLossTicks",
+                                   "IsOpposingColorClose", "IsProfitableOpposingColorClose", "UpdateSessionProfitExit", "ClampAutomaticLossExitPrice",
                                    "SubmitActiveExitOrders",
                                    "UpdateSessionExitProjectionLines", "ClearPinBarProjectionLines"),
         "AutomaticLossExitTests": ("GetProtectiveStopLossTicks", "ClampAutomaticLossExitPrice",
                                    "UpdateOppositeColorExitManagement", "SubmitActiveExitOrders"),
-        "RangeBoundaryBreakEvenTests": ("UpdateRangeBoundaryBreakEven", "SubmitActiveExitOrders"),
+        "RangeBoundaryBreakEvenTests": ("UpdateRangeBoundaryBreakEven", "MoveProtectiveStopToBreakEven", "SubmitActiveExitOrders"),
     }
     csc = Path("/mnt/c/Windows/Microsoft.NET/Framework64/v4.0.30319/csc.exe")
     windows = not shutil.which("mcs") and csc.exists()

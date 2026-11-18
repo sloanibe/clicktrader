@@ -38,17 +38,18 @@ class AutomaticLossExitTests {
     }
     static void Main() {
         var settings = new AutomaticLossExitTests();
-        foreach (int range in new[] {0, 1, 2, 3, 4, 5, 8}) {
+        foreach (int range in new[] {0, 1, 2, 3, 4, 5, 6, 7, 8}) {
             settings.rangeTicks = range;
-            Check(settings.GetProtectiveStopLossTicks(.25) == Math.Max(9, 2 * range + 1),
-                  "automatic stop has nine-tick floor");
+            Check(settings.GetProtectiveStopLossTicks(.25) == (range > 0 ? 2 * range + 2 : 0),
+                  "automatic stop uses two ranges plus two ticks and waits for a known range");
         }
-        foreach (int range in new[] {4, 5, 8}) {
+        foreach (int range in new[] {1, 2, 3, 4, 5, 6, 7, 8}) {
             settings.rangeTicks = range;
-            foreach (int requested in new[] {1, 8, 9, 10, 20}) {
+            foreach (int requested in new[] {-1, 0, 1, 8, 9, 10, 20}) {
                 settings.ProtectiveStopLossTicks = requested;
-                Check(settings.GetProtectiveStopLossTicks(.25) == Math.Max(2 * range + 1, requested),
-                      "explicit stops cannot reduce two ranges plus one tick");
+                Check(settings.GetProtectiveStopLossTicks(.25) ==
+                      (requested > 0 ? Math.Min(2 * range + 2, requested) : 2 * range + 2),
+                      "explicit stops may tighten but cannot widen two ranges plus two ticks");
             }
         }
         foreach (int side in new[] {1, -1}) {

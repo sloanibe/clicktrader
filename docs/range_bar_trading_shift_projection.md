@@ -1,32 +1,32 @@
 # Shift-click trade projection
 
-In `RangeBarTrading.cs`, Shift+Left Click stages a manual entry at the projected range-bar completion price, matching pin-bar entries. A 4-tick buy entry is the live low plus 4 ticks; a sell entry is the live high minus 4 ticks. `ShiftProjectionRequireOneTickConfirmation` defaults to `false` and applies to both manual and pin-bar entries on all range sizes. When `true`, buy entries add one tick above the boundary and sell entries subtract one tick below it. Entry guides and projected stop/target guides use the resulting entry price. The entry line stays green; a gray dashed guide shows the protective stop two ranges plus one tick against the entry. When shared session P&L is zero or positive, another gray dashed guide shows a fixed 4-tick profit target in the trade direction. When session P&L is negative, the fixed target guide is removed. Both guides follow the projected entry.
+In `RangeBarTrading.cs`, Shift+Left Click stages a manual entry at the projected range-bar completion price, matching pin-bar entries. A 4-tick buy entry is the live low plus 4 ticks; a sell entry is the live high minus 4 ticks. `ShiftProjectionRequireOneTickConfirmation` defaults to `false` and applies to both manual and pin-bar entries on all range sizes. When `true`, buy entries add one tick above the boundary and sell entries subtract one tick below it. Entry guides and projected stop/target guides use the resulting entry price. The entry line stays green; a gray dashed guide shows the protective stop two ranges plus two ticks against the entry. When shared session P&L is zero or positive, another gray dashed guide shows a profit target one active chart range from entry in the trade direction. When session P&L is negative, the fixed target guide is removed. Both guides follow the projected entry.
 
-Starting a valid Shift entry explicitly disarms automatic pin-bar and EMA entries, including the four-tick pin-bar watch. The HUD shows `MANUAL | SHIFT ENTRY BUY/SELL`. A second Shift-click cancels the manual order and leaves the chart `UNARMED`; expiration or invalidation also leaves automation unarmed. Control-click is required to arm the four-tick watch again.
+Starting a valid Shift entry explicitly disarms automatic pin-bar and EMA entries, including the 24 EMA bounce watch. The HUD shows `MANUAL | SHIFT ENTRY BUY/SELL`. A second Shift-click cancels all tracked working orders owned by this strategy and flattens its position, including when the entry has already filled or the broker sees the fill before the signal does. The chart stays in kill mode to handle a fill racing the cancellation and shows `UNARMED` once flat. Expiration or invalidation also leaves automation unarmed. Control-click is required to arm the 24 EMA bounce watch again.
 
 Shift entry stop orders use the recorded name `manual`; pin-bar entries use
 `pin bar`. `RangeBar-TradeHistory` uses the entry's recorded name for `M` or `P`
 labels on both endpoints. Existing unnamed/shared-name history keeps `T` labels.
 
-Shift and pin-bar trades latch the session P&L category at entry. Zero or positive P&L receives a four-tick limit target; negative P&L receives no fixed target and uses a native recovery trailing stop at one chart range plus one tick. This category stays fixed through the trade and is independent of F4.
+Shift and pin-bar trades latch the session P&L category at entry. Zero or positive P&L receives a one-range limit target (4 ticks on 4-tick bars, 6 ticks on 6-tick bars, and 8 ticks on 8-tick bars); negative P&L receives no fixed target and takes profit on a completed opposite-color close. This category stays fixed through the trade and is independent of F4.
 
-The recovery stop activates when live chart price first reaches five ticks of profit from the actual average fill. For shorts it trails one range plus one tick above the lowest observed live price; longs mirror this one range plus one tick below the highest price. It ratchets across bars and never loosens while active. Earlier pre-fill bar extremes cannot activate or tighten it. The blue dashed `RECOVERY TRAILING STOP (RANGE + 1T)` line shows the actual native stop price. No opposite-color bar-close market exit is submitted in recovery. At break-even or a loss, recovery trail submission and the line reset; a fresh five ticks of profit is required to reactivate. The original protective loss stop remains active, automatic break-even promotion stays disabled in recovery, and manual stop adjustments remain available. On a four-tick chart the trailing distance is five ticks, placing the stop at entry when activated at exactly +5 ticks. Stop execution can still slip.
+Recovery color exits require a completed bearish close for longs or bullish close for shorts, strictly profitable relative to the actual average fill. Break-even and losing opposite-color closes do not trigger a color exit; the active protective stop remains in place, including any two-tick-loss break-even promotion; a later profitable opposite-color close can still exit. Forming bars, dojis, and same-color bars cannot trigger the color exit. Profitability uses price before fees and execution slippage. The entry bar cannot trigger a color exit. Recovery evaluates real-time completed bars even when the next chart bar already exists. It submits one dedicated `ColorCloseLong` or `ColorCloseShort` market exit request and keeps the protective stop active until flat. In intrabar mode the market order is sent on the next tick; the qualifying bar-close price is not a guaranteed fill price. `RECOVERY CLOSE CHECK` output records the side, entry price, bar open/close, and eligibility state to diagnose missed or delayed exits. There is no recovery trailing stop or five-tick activation requirement. Automatic break-even promotion is enabled in recovery as well as nonnegative sessions, and manual stop adjustments remain available.
 
-When the entry fills, the projected guides are removed and the solid trade-control lines use the actual average fill price. With `ProtectiveStopLossTicks = 0`, the protective stop is two ranges plus one tick for all setups; a positive value supplies a fixed tick distance.
+When the entry fills, the projected guides are removed and the solid trade-control lines use the actual average fill price. With `ProtectiveStopLossTicks = 0`, the protective stop is two ranges plus two ticks for all setups; a positive value may tighten that distance, but cannot widen it. This limit applies to every setup and both trade directions, independently of session P&L.
 
-Verify both long and short entries in MultiCharts with session P&L below, at, and above zero. Confirm moving previews, fill-based stop and target levels, no fixed target in negative P&L, native trailing stops at one range plus one tick in recovery without waiting for opposite-color closes, and preview cleanup on cancellation or fill. `python3 tools/check_four_tick_pinbar.py` exercises the production projection and session-profit helpers with recorded broker/drawing calls.
+Verify both long and short entries in MultiCharts with session P&L below, at, and above zero. Confirm moving previews, fill-based stop and target levels, no fixed target in negative P&L, profitable completed opposite-color exits in recovery, no color exit at a loss or break-even, and protective-stop execution, and preview cleanup on cancellation or fill. `python3 tools/check_four_tick_pinbar.py` exercises the production projection and session-profit helpers with recorded broker/drawing calls.
 
 ## Automatic range and stop settings
 
-`RangeSizeTicks` and `ProtectiveStopLossTicks` both default to `0`. Automatic range mode measures completed chart bars, excluding the partial forming bar. Before a valid measurement is available, projections and entries wait and the HUD shows `WAITING FOR RANGE`. A positive `RangeSizeTicks` overrides the measured size; a positive `ProtectiveStopLossTicks` overrides the automatic stop distance. Existing chart instances may retain saved input values: set both to zero to enable automatic mode.
+`RangeSizeTicks` and `ProtectiveStopLossTicks` both default to `0`. Automatic range mode measures completed chart bars, excluding the partial forming bar. Before a valid measurement is available, projections and entries wait and the HUD shows `WAITING FOR RANGE`. A positive `RangeSizeTicks` overrides the measured size; a positive `ProtectiveStopLossTicks` can tighten the automatic stop distance but is capped at two ranges plus two ticks. Existing chart instances may retain saved input values: set both to zero to enable automatic mode.
 
-The automatic protective stop is placed `(2 × range ticks) + 1` ticks from the actual average fill price, below a long and above a short. Range sizes of 5, 6, and 8 ticks therefore produce stops of 11, 13, and 17 ticks. The projected stop guide uses the same distance from the projected entry.
+The automatic protective stop is placed `(2 × range ticks) + 2` ticks from the actual average fill price, below a long and above a short. The extra two ticks are a fixed allowance for the typical bid-ask spread, not a live spread measurement. Range sizes of 4, 6, 7, and 8 ticks therefore produce stops of 10, 14, 16, and 18 ticks. Stops are price-triggered; market execution may fill beyond the stop price. The projected stop guide uses the same distance from the projected entry.
 
 Entry remains price-triggered. A long Shift entry on a 6-tick ask chart is a buy stop six ticks above the forming bar's low. It does not wait for the bar's displayed color to change. Shorts mirror this six ticks below the forming high. Verify these levels, the actual fill-based stop, startup without a completed bar, and explicit overrides in MultiCharts.
 
 ## Click feedback on bid and ask charts
 
-Control-click and Shift-click check the event modifier, the live Windows modifier, and the physical key state. Both restore the HUD if it was hidden. Control-click arms four-tick pin-bar watching for the chart's configured side even before a qualifying setup appears; entry lines appear only when a setup qualifies. Shift-click keeps the existing EMA gate: ask buys require EMA8 above EMA24, and bid sells require EMA8 below EMA24. A rejected Shift-click now displays the reason in the HUD for five seconds (EMA gate, unknown range, or an already open position). Control-click with an open position also explains why it was ignored.
+Control-click and Shift-click check the event modifier, the live Windows modifier, and the physical key state. Both restore the HUD if it was hidden. Control-click selects and arms the 24 EMA bounce strategy for the chart's configured side even before a qualifying setup appears; entry lines appear only when a setup qualifies. Shift-click keeps the existing EMA gate: ask buys require EMA8 above EMA24, and bid sells require EMA8 below EMA24. A rejected Shift-click now displays the reason in the HUD for five seconds (EMA gate, unknown range, or an already open position). Control-click with an open position immediately disarms the signal, requests cancellation of tracked working strategy orders, and sends an emergency market close. This also applies when the broker reports a fill before the signal reflects it; kill mode continues the close request until flat.
 
 For chart verification, confirm that `RangeBarTradingV3` is applied and enabled on each chart, with `IsAskChart = true` for ask and `false` for bid. Confirm the HUD's chart role, Control-click's armed status before qualification, and Shift-click's projection or blocked reason on each side. These checks require MultiCharts; the local harness verifies modifier decoding and accepted/rejected entry paths with broker calls recorded rather than transmitted.
 
@@ -43,22 +43,28 @@ against its own immediately preceding bar, including an invalidated pin.
 
 ## Automatic break-even from the actual fill
 
-`AutoProtectiveStopOn1BarProfit` is enabled by default for manual and pin-bar
-trades outside negative-session recovery. Recovery retains its original protective stop
-unless manually adjusted. While a non-recovery position remains open, the current chart price must move one
-full chart range in favor from the actual average entry price. On a four-tick
-chart, longs trigger at entry plus four ticks and shorts at entry minus four
-ticks. Adverse excursions and new bars never change that reference: recovering
-four ticks from an adverse extreme, returning to entry, or reaching a bar boundary
-with less than four ticks of profit cannot promote the stop on a four-tick chart.
-At the trigger, the protective stop moves to the actual average entry price,
-without requiring bar close or another confirmation tick. Tighter stops remain
-tighter; a subsequent retracement cannot undo promotion. Current chart price is
-used, so an earlier high/low before the fill cannot trigger promotion. Existing
-targets and color-change management remain active. Turning the setting off
-disables automatic promotion; clicking the stop retains its separate manual
-behavior of entry with one tick of permitted loss. Existing charts retain saved
-input values, so check this setting after reloading the signal.
+`AutoProtectiveStopOn1BarProfit` is enabled by default for all setups, including
+manual, pin-bar, and EMA bounce trades, regardless of whether day P&L is negative,
+zero, or positive. The live quote-side chart price must move one full chart range
+in favor from the actual average fill. On a seven-tick chart, a long triggers at
+fill plus seven ticks and a short at fill minus seven ticks. The trigger uses
+ask-chart movement for longs and bid-chart movement for shorts; it does not add
+the spread to those seven ticks or require seven ticks of executable profit.
+
+At the trigger, the protective stop tightens to fill minus two ticks for a long,
+or fill plus two ticks for a short. This fixed two-tick allowance represents the
+assumed spread cost; "break-even" therefore permits a two-tick loss before fees
+and execution slippage. No bar-close or additional-tick confirmation is required.
+Tighter stops stay tighter, and a subsequent retracement cannot undo promotion.
+Current chart price is used, so an earlier high/low before the fill cannot trigger
+promotion. Recovering one range from an adverse extreme without reaching one
+range of favorable movement from the fill does not qualify.
+
+Existing profit targets and opposite-color profit exits remain active. Turning
+the setting off disables automatic promotion. A deliberate click on the stop
+uses the same two-tick loss allowance and does not require the favorable-move
+trigger. Existing charts retain saved inputs, so verify that
+`AutoProtectiveStopOn1BarProfit` is true after reloading the signal.
 
 ## Persisted day P&L and the live position
 
@@ -95,7 +101,7 @@ within one quarter of a tick of the visible line's price and inside its actual
 short horizontal segment. Time and absolute bar bounds both apply, including
 when multiple range bars share a timestamp. Clicks elsewhere at the same price,
 on another data stream, or on an absent/stale control do nothing. Clicking the
-stop still moves it toward entry with one tick of permitted loss; target
+stop moves it toward entry with two ticks of permitted loss; target
 selection still uses a second click to choose its new price. Ordinary panning
 outside the short controls no longer activates them through the former five-tick
 price band. Automatic break-even logic is independent of chart clicks.

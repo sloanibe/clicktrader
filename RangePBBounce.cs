@@ -25,7 +25,6 @@ namespace PowerLanguage.Indicator
         private const int BasePinBarRangeTicks = 5;
         private const int FastEmaLength = 8;
         private const int SlowEmaLength = 24;
-        private const int ProfileEmaLength = 50;
         // Keep PB1 markers out of flat, overlapping-EMA congestion.
         private const int MinimumEmaSeparationTicks = 3;
         private const int EmaSlopeBars = 3;
@@ -39,7 +38,6 @@ namespace PowerLanguage.Indicator
 
         private XAverage m_FastEMA;
         private XAverage m_SlowEMA;
-        private XAverage m_ProfileEMA;
         private IPlotObject m_SignalPlot;
         private PendingDisplaySignal m_PendingDisplaySignal;
         private readonly List<IDrawObject> m_DisplayDrawings =
@@ -65,7 +63,6 @@ namespace PowerLanguage.Indicator
         {
             m_FastEMA = new XAverage(this);
             m_SlowEMA = new XAverage(this);
-            m_ProfileEMA = new XAverage(this);
             m_SignalPlot = AddPlot(new PlotAttributes("PB Bounce", EPlotShapes.Point,
                 Color.DodgerBlue, Color.Empty, 10, 0, true));
         }
@@ -78,8 +75,6 @@ namespace PowerLanguage.Indicator
             m_FastEMA.Price = Bars.Close;
             m_SlowEMA.Length = SlowEmaLength;
             m_SlowEMA.Price = Bars.Close;
-            m_ProfileEMA.Length = ProfileEmaLength;
-            m_ProfileEMA.Price = Bars.Close;
         }
 
         protected override void CalcBar()
@@ -286,7 +281,7 @@ namespace PowerLanguage.Indicator
             return true;
         }
 
-        // In a sharply fanned 8/24/50 trend, a PB2 may be a healthy
+        // In a sharply fanned 8/24 trend, a PB2 may be a healthy
         // continuation even if the older of the two lead-in bars did not
         // advance perfectly. The immediately prior bar must still advance,
         // and the PB rejection tail must remain on the 8-EMA trend side.
@@ -333,8 +328,7 @@ namespace PowerLanguage.Indicator
         }
 
         // Compact PB1/PB0 patterns may use a sharply reversing 8 EMA, but
-        // they must never trade against the 8/24 trend context.  The 50 EMA
-        // is intentionally not part of this rule.
+        // they must never trade against the 8/24 trend context.
         private bool HasDirectional824TrendContext(int direction, double tickSize)
         {
             return direction > 0
@@ -394,12 +388,10 @@ namespace PowerLanguage.Indicator
         {
             double minimumGap = GetPinBarRangeTicks(tickSize) * 0.5;
             return direction > 0
-                ? m_FastEMA[0] > m_SlowEMA[0] && m_SlowEMA[0] > m_ProfileEMA[0] &&
-                  (m_FastEMA[0] - m_SlowEMA[0]) / tickSize >= minimumGap &&
-                  (m_SlowEMA[0] - m_ProfileEMA[0]) / tickSize >= minimumGap
-                : direction < 0 && m_FastEMA[0] < m_SlowEMA[0] && m_SlowEMA[0] < m_ProfileEMA[0] &&
-                  (m_SlowEMA[0] - m_FastEMA[0]) / tickSize >= minimumGap &&
-                  (m_ProfileEMA[0] - m_SlowEMA[0]) / tickSize >= minimumGap;
+                ? m_FastEMA[0] > m_SlowEMA[0] &&
+                  (m_FastEMA[0] - m_SlowEMA[0]) / tickSize >= minimumGap
+                : direction < 0 && m_FastEMA[0] < m_SlowEMA[0] &&
+                  (m_SlowEMA[0] - m_FastEMA[0]) / tickSize >= minimumGap;
         }
 
         private bool IsOpenOnCorrectEmaSide(int direction, double tickSize)

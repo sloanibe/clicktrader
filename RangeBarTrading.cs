@@ -31,12 +31,12 @@ namespace PowerLanguage.Strategy
         // The only user-facing strategy settings.
         // Zero measures completed chart bars; positive values override the range.
         [Input] public int RangeSizeTicks { get; set; }
-        // Zero uses two ranges plus one tick. Positive values may widen the
-        // stop, but cannot reduce that distance or the nine-tick minimum.
+        // Zero uses two ranges plus two ticks for the spread allowance.
+        // Positive values may tighten the stop, but cannot widen that limit.
         [Input] public int ProtectiveStopLossTicks { get; set; }
         [Input] public int ProfitTargetTicks { get; set; }
-        // Pin/manual trades move the stop to entry after one chart range of
-        // favorable movement from the actual fill. Enabled by default.
+        // All setups move the stop to entry with two ticks of permitted loss
+        // after one chart range of favorable movement, regardless of day P&L.
         [Input] public bool AutoProtectiveStopOn1BarProfit { get; set; }
         [Input] public bool EnablePinBarTrading { get; set; }
         [Input] public bool Enable24EMABounceTrading { get; set; }
@@ -68,10 +68,10 @@ namespace PowerLanguage.Strategy
         // Strategy Properties dialog.
         private const int OrderQuantity = 1;
         private const int MinimumAutomaticLossTicks = 9;
+        private const int BreakEvenLossAllowanceTicks = 2;
         private const int RecoverySessionProfitGoalTicks = 5;
         private const int OppositeColorExitMinimumProfitTicks = 5;
         private const int OneBarProfitTargetTicks = 5;
-        private const int SessionProfitTargetTicks = 4;
         private const int HudRefreshMilliseconds = 100;
         private const bool ShowHUD = true;
         // PB shapes scale from the original five-tick definitions.  For
@@ -108,11 +108,6 @@ namespace PowerLanguage.Strategy
         private const double Ema8MinLocalDisplacementTicks = 1.0;
         // Match RangeEMA8Bounce's half-tick penetration comparison.
         private const double Ema8PenetrationRoundingAllowanceTicks = 0.25;
-        private const double Ema24MinCurrentSeparationTicks = 1.5;
-        private const double Ema24MinBestSeparationTicks = 2.0;
-        private const double Ema24MinSlowSlopeDegrees = 20.0;
-        private const double Ema24MinCurrentSlowSlopeDegrees = 15.0;
-        private const double Ema24MinFanGapBarFraction = 0.475;
         // Keep the live 24-EMA setup recognition aligned with
         // RangeEMA24Bounce: a completed/rejecting bar may stop within
         // one tick of the EMA rather than touching it exactly.
@@ -157,7 +152,6 @@ namespace PowerLanguage.Strategy
         private double m_ProfitTargetPrice = 0;
         private double m_LastSentPrice = 0;
         private bool m_RecoveryModeActive = false;
-        private bool m_RecoveryProjectionArmed = false;
         // Shift and pin entries latch their P&L category at the fill.
         private bool m_SessionProfitRuleActive = false;
         private int m_ProfitRuleEntryBar = -1;
@@ -173,7 +167,7 @@ namespace PowerLanguage.Strategy
         private bool m_BuyOrderActive = false;
         private bool m_SellOrderActive = false;
         private bool m_AutoEntryArmed = false;
-        // Ctrl-click watches only the explicitly defined 4-tick PB0/PB1 setup.
+        // Retained for the legacy four-tick PB projection engine.
         private bool m_FourTickPinBarMode = false;
         private int m_ArmedDirection = 0;
         private int m_PinProjectionBar = -1;
@@ -189,8 +183,9 @@ namespace PowerLanguage.Strategy
         private int m_PinBarOrderBar = -1;
         private int m_EmaBounceProjectionBar = -1;
         private int m_EmaBounceProjectionDirection = 0;
-        private bool m_EmaBounceProjectionBroken = false;
         private int m_EmaBounceOrderBar = -1;
+        private readonly double[] m_Ema24RuleFast = new double[10];
+        private readonly double[] m_Ema24RuleSlow = new double[10];
         private int m_Ema8BounceProjectionBar = -1;
         private int m_Ema8BounceProjectionDirection = 0;
         private bool m_Ema8BounceProjectionBroken = false;
@@ -254,6 +249,8 @@ namespace PowerLanguage.Strategy
         private ITextObject m_PinBarLabel;
         private ITrendLineObject m_EmaBounceTailLine;
         private ITrendLineObject m_EmaBounceCompletionLine;
+        private ITrendLineObject m_EmaBounceStopLine;
+        private ITrendLineObject m_EmaBounceTargetLine;
         private ITextObject m_EmaBounceLabel;
         private ITrendLineObject m_Ema8BounceTailLine;
         private ITrendLineObject m_Ema8BounceCompletionLine;
@@ -297,8 +294,8 @@ namespace PowerLanguage.Strategy
             m_SellExitLimit = OrderCreator.Limit(new SOrderParameters(Contracts.Default, "ProfitShort", EOrderAction.BuyToCover));
             m_CloseLongNextBar = OrderCreator.MarketNextBar(new SOrderParameters(Contracts.Default, "EmergLong", EOrderAction.Sell));
             m_CloseShortNextBar = OrderCreator.MarketNextBar(new SOrderParameters(Contracts.Default, "EmergShort", EOrderAction.BuyToCover));
-            m_ColorCloseLongNextBar = OrderCreator.MarketThisBar(new SOrderParameters(Contracts.Default, "ColorCloseLong", EOrderAction.Sell));
-            m_ColorCloseShortNextBar = OrderCreator.MarketThisBar(new SOrderParameters(Contracts.Default, "ColorCloseShort", EOrderAction.BuyToCover));
+            m_ColorCloseLongNextBar = OrderCreator.MarketNextBar(new SOrderParameters(Contracts.Default, "ColorCloseLong", EOrderAction.Sell));
+            m_ColorCloseShortNextBar = OrderCreator.MarketNextBar(new SOrderParameters(Contracts.Default, "ColorCloseShort", EOrderAction.BuyToCover));
         }
 
         protected override void StartCalc()
@@ -497,7 +494,6 @@ namespace PowerLanguage.Strategy
                 double targetDist = activeProfitTargetTicks * tickSize;
                 m_RecoverySessionPnlAtEntry = sessionPnlAtEntry;
                 m_RecoveryModeActive = sessionPnlAtEntry < 0;
-                m_RecoveryProjectionArmed = false;
                 m_OppositeColorStopPrice = 0;
                 ClearRecoveryColorStopProjection();
 
@@ -589,7 +585,6 @@ namespace PowerLanguage.Strategy
                 m_ShiftProjectionBar = -1;
                 m_LastSentPrice = 0; 
                 m_RecoveryModeActive = false;
-                m_RecoveryProjectionArmed = false;
                 m_SessionProfitRuleActive = false;
                 m_ColorCloseExitRequested = false;
                 m_OppositeColorProfitArmed = false;
@@ -662,18 +657,13 @@ namespace PowerLanguage.Strategy
             if (IsControlClick(arg.keys)) {
                 m_HudDisplayEnabled = true;
                 m_ClickFeedback = null;
-                if (StrategyInfo.MarketPosition != 0)
-                    SetClickFeedback("CTRL IGNORED | POSITION ALREADY OPEN");
-                ToggleFourTickPinBarWatch(tickSize);
+                Toggle24EmaBounceWatch(tickSize);
                 if (ShowHUD && m_HudDisplayEnabled) UpdateHUD(true);
             }
             else if (IsShiftClick(arg.keys)) {
                 m_HudDisplayEnabled = true;
                 m_ClickFeedback = null;
-                if (m_ShiftProjectionActive)
-                    ClearShiftProjectionEntry();
-                else
-                    StartShiftProjectionEntry(tickSize);
+                ToggleShiftProjectionEntry(tickSize);
                 if (ShowHUD && m_HudDisplayEnabled) UpdateHUD(true);
             }
             else if (m_DraggingTarget) {
@@ -728,24 +718,20 @@ namespace PowerLanguage.Strategy
             }
         }
 
-        private void ToggleFourTickPinBarWatch(double tickSize) {
-            // Ctrl-click now controls setup watching; Esc/F12 remain flatten.
-            // Never disturb the exits of an existing position.
-            if (StrategyInfo.MarketPosition != 0) return;
-            if (m_AutoEntryArmed && m_FourTickPinBarMode) {
-                CancelWorkingEntryOrders();
-                ActivateKillMode(0);
+        private void Toggle24EmaBounceWatch(double tickSize) {
+            // An open position makes Ctrl-click an immediate cancel/flatten.
+            // Include broker state in case the signal has not seen the fill yet.
+            bool brokerPositionAvailable;
+            int brokerPosition = GetBrokerPositionForStrategy(out brokerPositionAvailable);
+            if (StrategyInfo.MarketPosition != 0 ||
+                (brokerPositionAvailable && brokerPosition != 0)) {
+                ActivateEmergencyFlatten(true);
                 return;
             }
-
-            int direction = IsAskChart ? 1 : -1;
-            if (Bars.CurrentBar <= 1 || m_FastEMA == null ||
-                m_SlowEMA == null ||
-                !IsFourTickPinBarEmaOrderValid(direction,
-                    m_FastEMA[0], m_SlowEMA[0])) {
-                SetClickFeedback(IsAskChart
-                    ? "CTRL BLOCKED | ASK REQUIRES EMA8 > EMA24"
-                    : "CTRL BLOCKED | BID REQUIRES EMA8 < EMA24");
+            if (m_AutoEntryArmed && !m_FourTickPinBarMode &&
+                Enable24EMABounceTrading) {
+                CancelWorkingEntryOrders();
+                ActivateKillMode(0);
                 return;
             }
 
@@ -760,12 +746,17 @@ namespace PowerLanguage.Strategy
             m_ShiftProjectionBar = -1;
             m_KillModeActive = false;
             m_FlattenRequested = false;
+            EnablePinBarTrading = false;
+            Enable8EMABounceTrading = false;
+            Enable24EMABounceTrading = true;
             m_AutoEntryArmed = true;
-            m_FourTickPinBarMode = true;
+            m_FourTickPinBarMode = false;
             m_HudDisplayEnabled = true;
-            m_ArmedDirection = direction;
+            m_ArmedDirection = IsAskChart ? 1 : -1;
             m_PinProjectionBar = -1;
             m_PinProjectionQualified = false;
+            // Arming starts watching immediately. The setup engine applies
+            // all indicator rules before a projected entry can qualify.
             RefreshSetupCandidates(tickSize);
         }
 
@@ -928,7 +919,6 @@ namespace PowerLanguage.Strategy
             m_StopPrice = m_LastSentPrice = 0;
             m_ProtectiveStopPrice = m_ProfitTargetPrice = 0;
             m_RecoveryModeActive = false;
-            m_RecoveryProjectionArmed = false;
             m_SessionProfitRuleActive = false;
             m_ColorCloseExitRequested = false;
             m_RecoverySessionPnlAtEntry = 0;
@@ -950,6 +940,7 @@ namespace PowerLanguage.Strategy
             int positionToFlatten = brokerPositionAvailable
                 ? brokerPosition
                 : currentPosition;
+            m_FlattenRequested = positionToFlatten != 0;
             if (positionToFlatten > 0) m_CloseLongNextBar.Send();
             else if (positionToFlatten < 0) m_CloseShortNextBar.Send();
         }
@@ -1228,7 +1219,7 @@ namespace PowerLanguage.Strategy
 
         private static bool IsFourTickPinBarEmaOrderValid(
             int direction, double ema8, double ema24) {
-            // The 50 EMA filter is temporarily disabled for Ctrl-click pins.
+            // The 50 EMA filter is disabled for the legacy four-tick pin engine.
             // Strict ordering: touching EMAs cannot arm or qualify a setup.
             return direction > 0
                 ? ema8 > ema24
@@ -1806,50 +1797,22 @@ namespace PowerLanguage.Strategy
 
         private void UpdateEmaBounceProjection(double tickSize, int currentPosition) {
             if (m_FourTickPinBarMode || !Enable24EMABounceTrading || currentPosition != 0 ||
-                m_ShiftProjectionActive || GetActiveRangeTicks(tickSize) <= 0) {
-                ClearEmaBounceProjectionLines();
-                return;
-            }
-
-            if (m_EmaBounceProjectionBar != Bars.CurrentBar) {
-                m_EmaBounceProjectionBar = Bars.CurrentBar;
-                m_EmaBounceProjectionDirection = 0;
-                m_EmaBounceProjectionBroken = false;
-            }
-
-            if (m_EmaBounceProjectionBroken) {
+                m_ShiftProjectionActive || Bars.CurrentBar < 10 ||
+                GetActiveRangeTicks(tickSize) <= 0) {
                 ClearEmaBounceProjectionLines();
                 ClearEmaBounceEntryIfActive();
                 return;
             }
 
-            // Establish the context once.  Intrabar EMA recalculation can
-            // soften an angle by a fraction just before price reaches the
-            // target; that must not make the live entry blink off.
-            if (m_EmaBounceProjectionDirection == 0)
-                m_EmaBounceProjectionDirection = GetEmaBounceDirection();
-            if (m_EmaBounceProjectionDirection == 0) {
-                ClearEmaBounceProjectionLines();
-                ClearEmaBounceEntryIfActive();
-                return;
-            }
-            if (!IsEntryDirectionAllowed(m_EmaBounceProjectionDirection) ||
-                !HasEmaBounceDirectionStillOrdered(m_EmaBounceProjectionDirection)) {
-                m_EmaBounceProjectionBroken = true;
-                ClearEmaBounceProjectionLines();
-                ClearEmaBounceEntryIfActive();
-                return;
-            }
-
+            m_EmaBounceProjectionBar = Bars.CurrentBar;
+            m_EmaBounceProjectionDirection = IsAskChart ? 1 : -1;
             double projectedLow;
             double projectedHigh;
-            if (!TryGetEmaBounceProjectionPrices(m_EmaBounceProjectionDirection,
-                                                  tickSize,
-                                                  out projectedLow,
-                                                  out projectedHigh)) {
-                // No remaining price path can finish this range bar as the
-                // projected bounce; this is a real, bar-level disqualification.
-                m_EmaBounceProjectionBroken = true;
+            // Re-evaluate every update. An earlier qualifying slope cannot
+            // keep an entry alive after the indicator rules cease to pass.
+            if (!IsEntryDirectionAllowed(m_EmaBounceProjectionDirection) ||
+                !TryGetEmaBounceProjectionPrices(m_EmaBounceProjectionDirection,
+                    tickSize, out projectedLow, out projectedHigh)) {
                 ClearEmaBounceProjectionLines();
                 ClearEmaBounceEntryIfActive();
                 return;
@@ -1870,6 +1833,9 @@ namespace PowerLanguage.Strategy
             UpdateEmaBounceProjectionLabel(completionPrice,
                                            m_EmaBounceProjectionDirection,
                                            emaBoundaryReached);
+            UpdateEmaBounceExitProjectionLines(entryPrice,
+                                               m_EmaBounceProjectionDirection,
+                                               tickSize);
 
             // As with pin bars, retain the possible entry price for choosing
             // which projection to display.  The validity flag below remains
@@ -1892,17 +1858,31 @@ namespace PowerLanguage.Strategy
 
         private bool HasReachedEmaBounceBoundary(int direction, double projectedLow,
                                                   double projectedHigh, double tickSize) {
-            // Match RangeEMA24Bounce: a completed range may finish within
-            // one quarter tick of the 24 EMA without crossing it exactly.
-            double tolerance = 0.25 * tickSize;
-            return direction > 0
-                ? Bars.Low[0] <= m_SlowEMA[0] + tolerance
-                : Bars.High[0] >= m_SlowEMA[0] - tolerance;
+            double close = direction > 0 ? projectedHigh : projectedLow;
+            double slowAtCompletion = m_SlowEMA[1] + (2.0 / 25.0) *
+                (close - m_SlowEMA[1]);
+            double tolerance = Ema24TouchToleranceTicks * tickSize;
+            // Actual price must have reached the same one-tick contact zone
+            // that the indicator will use at the projected completion.
+            return Bars.Low[0] <= slowAtCompletion + tolerance &&
+                   Bars.High[0] >= slowAtCompletion - tolerance;
         }
 
-        private bool HasEmaBounceDirectionStillOrdered(int direction) {
-            return direction > 0 ? m_FastEMA[0] > m_SlowEMA[0]
-                                 : direction < 0 && m_FastEMA[0] < m_SlowEMA[0];
+        private int Evaluate24EmaBounceCompletion(double low, double high,
+                                                   double close, double tickSize) {
+            if (Bars.CurrentBar < 10 || tickSize <= 0) return 0;
+            for (int back = 1; back < 10; back++) {
+                m_Ema24RuleFast[back] = m_FastEMA[back];
+                m_Ema24RuleSlow[back] = m_SlowEMA[back];
+            }
+            // Close-based XAverage values at the proposed range-bar finish.
+            // Use the prior completed EMA, never advance the live EMA twice.
+            m_Ema24RuleFast[0] = m_FastEMA[1] + (2.0 / 9.0) *
+                (close - m_FastEMA[1]);
+            m_Ema24RuleSlow[0] = m_SlowEMA[1] + (2.0 / 25.0) *
+                (close - m_SlowEMA[1]);
+            return Range24BounceRules.Evaluate(m_Ema24RuleFast, m_Ema24RuleSlow,
+                tickSize, Bars.Open[0], low, high, close);
         }
 
         // Live counterpart of RangeEMA8Bounce: project the range bar that
@@ -2117,65 +2097,63 @@ namespace PowerLanguage.Strategy
             m_Ema8BounceProjectionBroken = false;
         }
 
-        private int GetEmaBounceDirection() {
-            if (Bars.CurrentBar < 9) return 0;
-            int direction = m_FastEMA[0] > m_SlowEMA[0] ? 1 :
-                            m_FastEMA[0] < m_SlowEMA[0] ? -1 : 0;
-            if (direction == 0) return 0;
+        // BEGIN EMA24 INDICATOR RULES
+        // Kept identical to RangeEMA24Bounce's engine for standalone study imports.
+        // Arrays run newest to oldest. All inputs must describe completed bars.
+        internal static class Range24BounceRules
+        {
+            public static int Evaluate(double[] fast, double[] slow, double tickSize,
+                                       double open, double low, double high,
+                                       double close)
+            {
+                if (tickSize <= 0 || fast.Length < 10 || slow.Length < 8) return 0;
+                bool bullishFastSlope = false, bearishFastSlope = false;
+                double slowAverage = 0, separationAverage = 0;
+                double currentFastSlope = 0;
+                for (int back = 0; back < 7; back++)
+                {
+                    double fastSlope = Math.Atan2(fast[back] - fast[back + 3],
+                        3 * tickSize) * 180.0 / Math.PI;
+                    if (back == 0) currentFastSlope = fastSlope;
+                    bullishFastSlope |= fastSlope >= 18;
+                    bearishFastSlope |= fastSlope <= -18;
+                    if (back < 5)
+                    {
+                        slowAverage += Math.Atan2(slow[back] - slow[back + 3],
+                            3 * tickSize) * 180.0 / Math.PI;
+                        separationAverage += Math.Abs(fast[back] - slow[back]) / tickSize;
+                    }
+                }
+                slowAverage /= 5;
+                separationAverage /= 5;
+                // Only a current fast slope in the signal direction permits
+                // a smaller average gap; historical strength alone does not.
+                bool strongCurrentFastSlope = fast[0] > slow[0]
+                    ? currentFastSlope >= 20 : currentFastSlope <= -20;
+                double minimumSeparation = strongCurrentFastSlope ? 2 : 3;
+                // One minimum price increment of tolerance outside the bar range.
+                if (separationAverage < minimumSeparation || low > slow[0] + tickSize ||
+                    high < slow[0] - tickSize)
+                    return 0;
 
-            double tickSize = (double)Bars.Info.MinMove / Bars.Info.PriceScale;
-            if (tickSize <= 0) tickSize = 0.25;
-            double currentSeparation = Math.Abs(m_FastEMA[0] - m_SlowEMA[0]) /
-                                       tickSize;
-            if (currentSeparation < Ema24MinCurrentSeparationTicks ||
-                GetBestDirectionalEmaSeparation(direction) <
-                    Ema24MinBestSeparationTicks)
+                // EMA conditions establish the trend; touch and a matching body
+                // closing on the trend side identify the bounce, with no prior-bar gate.
+                if (fast[0] > slow[0] && bullishFastSlope && slowAverage >= 20 &&
+                    close > slow[0] && close > open)
+                    return 1;
+                if (fast[0] < slow[0] && bearishFastSlope && slowAverage <= -20 &&
+                    close < slow[0] && close < open)
+                    return -1;
                 return 0;
-            if (!HasRequired24EmaFan(direction, tickSize)) return 0;
-
-            double bestSlowSlope = GetBestDirectionalEmaSlope(m_SlowEMA,
-                                                               direction, tickSize);
-            bool slopePass = direction > 0
-                ? bestSlowSlope >= Ema24MinSlowSlopeDegrees
-                : bestSlowSlope <= -Ema24MinSlowSlopeDegrees;
-            double currentSlowSlope = GetAngle(m_SlowEMA[0], m_SlowEMA[3], 3, tickSize);
-            bool currentSlopePass = direction > 0
-                ? currentSlowSlope >= Ema24MinCurrentSlowSlopeDegrees
-                : currentSlowSlope <= -Ema24MinCurrentSlowSlopeDegrees;
-            return slopePass && currentSlopePass ? direction : 0;
-        }
-
-        private double GetBestDirectionalEmaSeparation(int direction) {
-            double tickSize = (double)Bars.Info.MinMove / Bars.Info.PriceScale;
-            if (tickSize <= 0) tickSize = 0.25;
-            double best = Double.NegativeInfinity;
-            for (int barsBack = 0; barsBack <= 6; barsBack++) {
-                double separation = direction > 0
-                    ? m_FastEMA[barsBack] - m_SlowEMA[barsBack]
-                    : m_SlowEMA[barsBack] - m_FastEMA[barsBack];
-                best = Math.Max(best, separation / tickSize);
             }
-            return best;
         }
+        // END EMA24 INDICATOR RULES
 
-        // Every PB, 8-EMA, and 24-EMA entry needs a properly fanned EMA
+        // Legacy PB and 8-EMA entries use a properly fanned EMA
         // stack. The 8/24 and 24/50 gaps must each span at least half a bar
         // (2.5 ticks on 5-tick bars; 4 ticks on 8-tick bars).
         private bool HasRequiredEmaFan(int direction, double tickSize) {
             double minimumGap = GetActiveRangeTicks(tickSize) * 0.5;
-            return direction > 0
-                ? m_FastEMA[0] > m_SlowEMA[0] &&
-                  m_SlowEMA[0] > m_ProfileEMA[0] &&
-                  (m_FastEMA[0] - m_SlowEMA[0]) / tickSize >= minimumGap &&
-                  (m_SlowEMA[0] - m_ProfileEMA[0]) / tickSize >= minimumGap
-                : direction < 0 && m_FastEMA[0] < m_SlowEMA[0] &&
-                  m_SlowEMA[0] < m_ProfileEMA[0] &&
-                  (m_SlowEMA[0] - m_FastEMA[0]) / tickSize >= minimumGap &&
-                  (m_ProfileEMA[0] - m_SlowEMA[0]) / tickSize >= minimumGap;
-        }
-
-        private bool HasRequired24EmaFan(int direction, double tickSize) {
-            double minimumGap = GetActiveRangeTicks(tickSize) * Ema24MinFanGapBarFraction;
             return direction > 0
                 ? m_FastEMA[0] > m_SlowEMA[0] &&
                   m_SlowEMA[0] > m_ProfileEMA[0] &&
@@ -2206,7 +2184,7 @@ namespace PowerLanguage.Strategy
                   (m_ProfileEMA[0] - m_FastEMA[0]) / tickSize >= strongDistance;
         }
 
-        // Shared gate for PB, 8-EMA, and 24-EMA signals. A profile must hold
+        // Legacy profile gate. A profile must hold
         // through four consecutive bars and must not be compressing as it does
         // when a formerly directional market transitions into congestion.
         private int GetTradeProfileDirection(double tickSize) {
@@ -2440,19 +2418,19 @@ namespace PowerLanguage.Strategy
                                                       out double projectedLow,
                                                       out double projectedHigh) {
             double range = GetActiveRangeTicks(tickSize) * tickSize;
-            double currentEma = m_SlowEMA[0];
             double roundingTolerance = tickSize * 0.1;
             double nearTouchAllowance = Ema24TouchToleranceTicks * tickSize;
             projectedLow = projectedHigh = 0;
-            if (direction == 0 || range <= 0) return false;
+            if (direction == 0 || range <= 0 || tickSize <= 0 ||
+                Bars.CurrentBar < 10) return false;
+            // Solve the touch boundary using the 24 EMA at the proposed
+            // close (high for buys, low for sells), including its close update.
+            double alpha = 2.0 / 25.0;
+            double touchOffset = (alpha * range + nearTouchAllowance) / (1 - alpha);
 
             if (direction > 0) {
-                // A live/finished range bar may reject just above the 24 EMA.
-                // Treat the same 0.75-tick near-touch used by the visual
-                // indicator as a valid low-side contact.
-                double projectedTouchLow = currentEma + nearTouchAllowance;
-                double lowestPossibleLow = Math.Max(Bars.High[0] - range,
-                                                     projectedTouchLow - range);
+                double projectedTouchLow = m_SlowEMA[1] + touchOffset;
+                double lowestPossibleLow = Bars.High[0] - range;
                 double highestPossibleLow = Math.Min(Bars.Low[0],
                                                       projectedTouchLow);
                 if (lowestPossibleLow > highestPossibleLow + roundingTolerance) return false;
@@ -2462,11 +2440,10 @@ namespace PowerLanguage.Strategy
             } else {
                 // Bearish mirror: accept a high-side rejection within the
                 // same near-touch allowance below the live 24 EMA.
-                double projectedTouchHigh = currentEma - nearTouchAllowance;
+                double projectedTouchHigh = m_SlowEMA[1] - touchOffset;
                 double lowestPossibleHigh = Math.Max(Bars.High[0],
                                                       projectedTouchHigh);
-                double highestPossibleHigh = Math.Min(Bars.Low[0] + range,
-                                                      projectedTouchHigh + range);
+                double highestPossibleHigh = Bars.Low[0] + range;
                 if (lowestPossibleHigh > highestPossibleHigh + roundingTolerance) return false;
                 projectedHigh = RoundUpToTick(lowestPossibleHigh, tickSize);
                 if (projectedHigh > highestPossibleHigh + roundingTolerance) return false;
@@ -2475,12 +2452,9 @@ namespace PowerLanguage.Strategy
 
             projectedLow = RoundToTick(projectedLow, tickSize);
             projectedHigh = RoundToTick(projectedHigh, tickSize);
-            // The projected completion is the close of the finished range
-            // bar. Require the same close-side and bar-color relationship as
-            // RangeEMA24Bounce before a breakout order can be staged.
-            return direction > 0
-                ? projectedHigh > m_SlowEMA[0] && projectedHigh >= Bars.Open[0]
-                : projectedLow < m_SlowEMA[0] && projectedLow <= Bars.Open[0];
+            double close = direction > 0 ? projectedHigh : projectedLow;
+            return Evaluate24EmaBounceCompletion(projectedLow, projectedHigh,
+                close, tickSize) == direction;
         }
 
         private void ArmOrUpdateProjectedEmaBounceEntry(int direction,
@@ -2513,9 +2487,31 @@ namespace PowerLanguage.Strategy
         private void ClearEmaBounceEntryIfActive() {
             if (m_ActiveEntrySetup == EEntrySetup.Ema24Bounce &&
                 StrategyInfo.MarketPosition == 0) {
+                CancelWorkingEntryOrders();
                 ClearPendingEntry();
                 m_EmaBounceOrderBar = -1;
             }
+        }
+
+        private void UpdateEmaBounceExitProjectionLines(double entryPrice,
+                                                        int direction, double tickSize) {
+            double stopPrice = RoundToTick(entryPrice - direction *
+                GetProtectiveStopLossTicks(tickSize) * tickSize, tickSize);
+            UpdateEmaBounceLine(ref m_EmaBounceStopLine, stopPrice,
+                                Color.Gray, ETLStyle.ToolDashed, 1);
+            // EMA entries use the F4 profit mode, not the pin/manual session
+            // target. LET RUN has no fixed profit price to preview.
+            if (UseOppositeColorExitForProfits) {
+                if (m_EmaBounceTargetLine != null) {
+                    m_EmaBounceTargetLine.Delete();
+                    m_EmaBounceTargetLine = null;
+                }
+                return;
+            }
+            double targetPrice = RoundToTick(entryPrice + direction *
+                OneBarProfitTargetTicks * tickSize, tickSize);
+            UpdateEmaBounceLine(ref m_EmaBounceTargetLine, targetPrice,
+                                Color.Gray, ETLStyle.ToolDashed, 1);
         }
 
         private void UpdateEmaBounceTailLine(double price) {
@@ -2565,13 +2561,14 @@ namespace PowerLanguage.Strategy
         private void ClearEmaBounceProjectionLines() {
             if (m_EmaBounceTailLine != null) { m_EmaBounceTailLine.Delete(); m_EmaBounceTailLine = null; }
             if (m_EmaBounceCompletionLine != null) { m_EmaBounceCompletionLine.Delete(); m_EmaBounceCompletionLine = null; }
+            if (m_EmaBounceStopLine != null) { m_EmaBounceStopLine.Delete(); m_EmaBounceStopLine = null; }
+            if (m_EmaBounceTargetLine != null) { m_EmaBounceTargetLine.Delete(); m_EmaBounceTargetLine = null; }
             if (m_EmaBounceLabel != null) { m_EmaBounceLabel.Delete(); m_EmaBounceLabel = null; }
         }
 
         private void ResetEmaBounceProjection() {
             m_EmaBounceProjectionBar = -1;
             m_EmaBounceProjectionDirection = 0;
-            m_EmaBounceProjectionBroken = false;
             ClearEmaBounceProjectionLines();
         }
 
@@ -2580,6 +2577,23 @@ namespace PowerLanguage.Strategy
             m_ActiveEntrySetup = EEntrySetup.None;
             m_StopPrice = m_LastSentPrice = 0;
             ClearProjectedEntryLine();
+        }
+
+        private void ToggleShiftProjectionEntry(double tickSize) {
+            // A fill clears the projection flag. Include signal and broker
+            // positions so the next click still cancels and flattens, even
+            // when the broker fill has not reached the signal yet.
+            bool brokerPositionAvailable;
+            int brokerPosition = GetBrokerPositionForStrategy(out brokerPositionAvailable);
+            if (m_ShiftProjectionActive ||
+                m_ActiveEntrySetup == EEntrySetup.ShiftProjection ||
+                StrategyInfo.MarketPosition != 0 ||
+                (brokerPositionAvailable && brokerPosition != 0)) {
+                ActivateEmergencyFlatten(true);
+                return;
+            }
+
+            StartShiftProjectionEntry(tickSize);
         }
 
         private void StartShiftProjectionEntry(double tickSize) {
@@ -3045,7 +3059,12 @@ namespace PowerLanguage.Strategy
             // newly selected entry behavior.
             CancelWorkingEntryOrders();
 
-            if (StrategyInfo.MarketPosition == 0) return;
+            if (StrategyInfo.MarketPosition == 0) {
+                // Refresh exit previews immediately when F4 changes the mode,
+                // including on a quiet chart with no new price tick.
+                RefreshSetupCandidates(tickSize);
+                return;
+            }
 
             // Filled Shift and pin trades keep their entry-time P&L rule,
             // regardless of changes to the legacy global profit switch.
@@ -3101,7 +3120,7 @@ namespace PowerLanguage.Strategy
         }
 
         private void UpdateRangeBoundaryBreakEven(int currentPosition, double tickSize) {
-            if (!AutoProtectiveStopOn1BarProfit || !m_SessionProfitRuleActive || m_RecoveryModeActive ||
+            if (!AutoProtectiveStopOn1BarProfit ||
                 m_KillModeActive || currentPosition == 0 || !Bars.LastBarOnChart || tickSize <= 0) return;
 
             double rangeTicks = GetActiveRangeTicks(tickSize);
@@ -3114,7 +3133,10 @@ namespace PowerLanguage.Strategy
             // predate the fill. No bar-close or extra-tick confirmation needed.
             if (direction * (Bars.Close[0] - triggerPrice) < -epsilon) return;
 
-            double breakEvenStop = RoundToTick(entryPrice, tickSize);
+            // "Break-even" permits the assumed two-tick spread cost. Use
+            // chart movement for the trigger; do not add spread to that range.
+            double breakEvenStop = RoundToTick(
+                entryPrice - direction * BreakEvenLossAllowanceTicks * tickSize, tickSize);
             if (m_ProtectiveStopPrice <= 0 ||
                 direction * (breakEvenStop - m_ProtectiveStopPrice) > epsilon)
                 m_ProtectiveStopPrice = breakEvenStop;
@@ -3126,11 +3148,11 @@ namespace PowerLanguage.Strategy
                 ? StrategyInfo.AvgEntryPrice
                 : Bars.Close[0];
 
-            // Match the existing automatic break-even convention: protect at
-            // entry with one tick of permitted loss on range-bar trades.
+            // Match automatic protection: entry with two ticks of permitted
+            // loss for the assumed spread, on both quote-side charts.
             double breakEvenStop = currentPosition > 0
-                ? RoundToTick(entryPrice - tickSize, tickSize)
-                : RoundToTick(entryPrice + tickSize, tickSize);
+                ? RoundToTick(entryPrice - BreakEvenLossAllowanceTicks * tickSize, tickSize)
+                : RoundToTick(entryPrice + BreakEvenLossAllowanceTicks * tickSize, tickSize);
 
             if (currentPosition > 0) {
                 if (m_ProtectiveStopPrice <= 0 ||
@@ -3149,13 +3171,17 @@ namespace PowerLanguage.Strategy
         private int GetProfitTargetTicksForNewTrade(double sessionPnlAtEntry,
                                                      double tickSize) {
             if (m_SessionProfitRuleActive)
-                return GetSessionProfitTargetTicks(sessionPnlAtEntry);
+                return GetSessionProfitTargetTicks(sessionPnlAtEntry, tickSize);
             if (UseOppositeColorExitForProfits) return 0;
             return OneBarProfitTargetTicks;
         }
 
-        private static int GetSessionProfitTargetTicks(double sessionPnlAtEntry) {
-            return sessionPnlAtEntry < 0 ? 0 : SessionProfitTargetTicks;
+        private int GetSessionProfitTargetTicks(double sessionPnlAtEntry,
+                                               double tickSize) {
+            // Manual and pin trades take profit one active chart range from
+            // the fill. Recovery keeps its completed opposite-color exit.
+            return sessionPnlAtEntry < 0 ? 0
+                : Math.Max(0, (int)Math.Round(GetActiveRangeTicks(tickSize)));
         }
 
         private static bool IsOpposingColorClose(int currentPosition,
@@ -3166,41 +3192,41 @@ namespace PowerLanguage.Strategy
         }
 
         private void UpdateSessionProfitExit(int currentPosition, double tickSize) {
-            m_ColorCloseExitRequested = false;
+            // Recovery uses completed color closes, never a projected native
+            // trail that can fill before the close or while the trade is losing.
+            m_OppositeColorProfitArmed = false;
+            m_OppositeColorStopPrice = 0;
+            ClearRecoveryColorStopProjection();
             double entryPrice = StrategyInfo.AvgEntryPrice;
-            double tradeProfit = currentPosition > 0
-                ? Bars.Close[0] - entryPrice
-                : entryPrice - Bars.Close[0];
-            if (currentPosition == 0 || !m_RecoveryModeActive || entryPrice <= 0 ||
-                tickSize <= 0 || tradeProfit <= tickSize * 1e-6) {
-                m_RecoveryProjectionArmed = false;
-                m_OppositeColorProfitArmed = false;
-                m_OppositeColorStopPrice = 0;
-                ClearRecoveryColorStopProjection();
-                return;
+            // LastBarOnChart describes chart placement, not live calculation.
+            // A completed range bar must remain eligible when a new bar exists.
+            if (Environment.IsRealTimeCalc && currentPosition != 0 &&
+                m_RecoveryModeActive && Bars.Status == EBarState.Close) {
+                Output.WriteLine("RECOVERY CLOSE CHECK | side=" + currentPosition +
+                    " | bar=" + Bars.CurrentBar + " | entryBar=" + m_ProfitRuleEntryBar +
+                    " | entry=" + entryPrice + " | open=" + Bars.Open[0] +
+                    " | close=" + Bars.Close[0] + " | lastBar=" + Bars.LastBarOnChart +
+                    " | exitRequested=" + m_ColorCloseExitRequested);
             }
-            // Use post-fill live prices so earlier chart extremes cannot arm
-            // or tighten the recovery stop. Keep the five-tick activation rule.
-            if (tradeProfit >= 5 * tickSize - tickSize * 1e-6)
-                m_RecoveryProjectionArmed = true;
-            double rangeTicks = GetActiveRangeTicks(tickSize);
-            if (!m_RecoveryProjectionArmed || rangeTicks <= 0) {
-                m_OppositeColorProfitArmed = false;
-                m_OppositeColorStopPrice = 0;
-                ClearRecoveryColorStopProjection();
-                return;
-            }
-            // Ratcheting this candidate tracks the lowest/highest observed
-            // price across bars. A retracement can never loosen the stop.
-            double candidate = RoundToTick(Bars.Close[0] +
-                (currentPosition > 0 ? -1 : 1) * (rangeTicks + 1) * tickSize, tickSize);
-            if (!m_OppositeColorProfitArmed ||
-                (currentPosition > 0 ? candidate > m_OppositeColorStopPrice
-                                     : candidate < m_OppositeColorStopPrice))
-                m_OppositeColorStopPrice = candidate;
-            m_OppositeColorProfitArmed = true;
-            UpdateRecoveryColorStopProjection(m_OppositeColorStopPrice, currentPosition);
-            // CalcBar submits the native stop this tick; no bar-close market exit.
+            if (m_ColorCloseExitRequested || currentPosition == 0 || !m_RecoveryModeActive ||
+                !Environment.IsRealTimeCalc || Bars.CurrentBar <= m_ProfitRuleEntryBar ||
+                entryPrice <= 0 || tickSize <= 0) return;
+            if (!IsProfitableOpposingColorClose(currentPosition, Bars.Status == EBarState.Close,
+                                                Bars.Open[0], Bars.Close[0], entryPrice, tickSize)) return;
+
+            // Intrabar mode sends the market exit on the next tick. Give the
+            // color exit its own name, separate from emergency flattening.
+            // Keep the protective stop submitted until the market exit fills.
+            m_ColorCloseExitRequested = true;
+            if (currentPosition > 0) m_ColorCloseLongNextBar.Send();
+            else m_ColorCloseShortNextBar.Send();
+        }
+
+        private static bool IsProfitableOpposingColorClose(int direction, bool barClosed,
+                                                           double open, double close,
+                                                           double entryPrice, double tickSize) {
+            return direction * (close - entryPrice) > tickSize * 1e-6 &&
+                   IsOpposingColorClose(direction, barClosed, open, close);
         }
 
         private void UpdateOppositeColorExitManagement(int currentPosition,
@@ -3442,9 +3468,11 @@ namespace PowerLanguage.Strategy
 
         private int GetProtectiveStopLossTicks(double tickSize) {
             int rangeTicks = (int)Math.Round(GetActiveRangeTicks(tickSize));
-            int minimumStopTicks = Math.Max(MinimumAutomaticLossTicks,
-                                            (2 * rangeTicks) + 1);
-            return Math.Max(minimumStopTicks, ProtectiveStopLossTicks);
+            if (rangeTicks <= 0) return 0;
+            int maximumStopTicks = (2 * rangeTicks) + 2;
+            return ProtectiveStopLossTicks > 0
+                ? Math.Min(maximumStopTicks, ProtectiveStopLossTicks)
+                : maximumStopTicks;
         }
 
         private static double ClampAutomaticLossExitPrice(int currentPosition,
@@ -3502,7 +3530,7 @@ namespace PowerLanguage.Strategy
             UpdateShiftProjectionLine(ref stopLine, stopPrice,
                                       Color.Gray, ETLStyle.ToolDashed, 1);
             int targetTicks = GetSessionProfitTargetTicks(
-                UpdateAndGetGlobalPnL());
+                UpdateAndGetGlobalPnL(), tickSize);
             if (targetTicks == 0) {
                 if (targetLine != null) { targetLine.Delete(); targetLine = null; }
                 return;
@@ -3606,7 +3634,9 @@ namespace PowerLanguage.Strategy
             if (m_AutoEntryArmed)
                 status = m_FourTickPinBarMode
                     ? "ARMED | WAITING FOR 4-TICK PIN BARS"
-                    : m_ArmedDirection > 0 ? "ARMED BUY" : "ARMED SELL";
+                    : Enable24EMABounceTrading && !EnablePinBarTrading && !Enable8EMABounceTrading
+                        ? "ARMED | 24 EMA WATCH " + (m_ArmedDirection > 0 ? "BUY" : "SELL")
+                        : m_ArmedDirection > 0 ? "ARMED BUY" : "ARMED SELL";
             if (m_BuyOrderActive)
                 status = m_ActiveEntrySetup == EEntrySetup.Ema24Bounce
                     ? (m_AutoEntryArmed ? "ARMED | 24 EMA ENTRY BUY" : "24 EMA ENTRY BUY") :
@@ -3633,7 +3663,7 @@ namespace PowerLanguage.Strategy
             if (StrategyInfo.MarketPosition != 0) {
                 status = m_SessionProfitRuleActive
                     ? (m_RecoveryModeActive ? "IN TRADE | OPPOSITE-COLOR CLOSE"
-                                            : "IN TRADE | 4-TICK PROFIT")
+                                            : "IN TRADE | 1-BAR PROFIT")
                     : UseOppositeColorExitForProfits
                         ? "IN TRADE | LET PROFITS RUN"
                         : "IN TRADE | 5-TICK PROFIT";
@@ -3651,7 +3681,7 @@ namespace PowerLanguage.Strategy
             bool sessionProfitPreview = m_ShiftProjectionActive || m_FourTickPinBarMode;
             string profitMode = m_SessionProfitRuleActive || sessionProfitPreview
                 ? ((m_SessionProfitRuleActive ? m_RecoveryModeActive : pnl < 0)
-                    ? "OPPOSITE-COLOR CLOSE" : "4T PROFIT")
+                    ? "OPPOSITE-COLOR CLOSE" : "1 BAR PROFIT")
                 : UseOppositeColorExitForProfits
                     ? "LET RUN"
                     : "5T PROFIT";
@@ -3822,7 +3852,7 @@ namespace PowerLanguage.Strategy
                                 actionPadding + "EMA Profit: " +
                                 (UseOppositeColorExitForProfits ? "LET RUN" : "5T PROFIT") + "\n" +
                                 actionPadding + "Manual\n" +
-                                actionPadding + "4-Tick PB Arm/Disarm\n" +
+                                actionPadding + "24 EMA Arm/Disarm or Flatten\n" +
                                 actionPadding + "Toggle HUD\n" +
                                 actionPadding + "Flatten";
             ChartPoint point = GetStatusLabelPoint(tickSize, 18);

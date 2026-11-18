@@ -1,22 +1,17 @@
-# Ctrl-click: 4-tick pin-bar watch
+# Legacy 4-tick pin-bar watch
 
-Ctrl+left-click arms a dedicated 4-tick pin-bar watch. The HUD shows
-`ARMED | WAITING FOR 4-TICK PIN BARS`. A second Ctrl+left-click disarms and
-cancels any pending entry. Ctrl-click during an open position leaves trade
-management alone. Esc+left-click and F12+left-click retain emergency flatten.
+Ctrl+left-click now arms/disarms the [24 EMA bounce strategy](range_ema24_bounce.md#rangebartrading-signal).
+It switches off pin-bar and 8 EMA setups when arming. F1-click still toggles
+the general pin-bar setup. The dedicated four-tick projection engine is retained
+internally, but no longer has a Ctrl-click activation path.
 
-This watch uses the existing chart roles: buys on the ask chart, sells on the
-bid chart (`IsAskChart=true` for ask, `false` for bid). Ctrl-click selects that
-chart's permitted direction only when the live EMA stack matches that side:
-8 > 24 for ask buys, or 8 < 24 for bid sells. Equal or
-out-of-order EMAs block arming and display a reason in the HUD. A rejected
-click preserves any existing pending manual entry. Disarming remains
-available regardless of the current EMA stack. Other arming paths reject a short on an ask
-chart or a long on a bid chart before changing the current arming state.
+The remaining notes describe that legacy four-tick engine. Its permitted
+chart sides are Ask buys and Bid sells, with strict 8/24 EMA ordering.
+
 It operates independently of the F1/F2/F3 setup switches and does
 not apply the legacy PB slope or minimum EMA-separation filters. It does
 require strict live EMA ordering: 8 > 24 for buys, and 8 < 24 for
-sells. The 50 EMA filter is temporarily disabled for this Ctrl-click watch.
+sells. The 50 EMA filter is temporarily disabled for this legacy watch.
 Equal EMAs fail this rule. The immediately preceding range bar must
 not have the opposite color: bullish or doji for buys, bearish or doji for
 sells. Both checks run on every update and use the same cancellation path as
@@ -51,15 +46,18 @@ entries are recorded as `manual`. The history indicator uses those entry names
 for matching `P`/`M` labels; the entry cancellation and emergency paths recognize
 both names as strategy orders.
 
-Pin and Shift entries share a session-P&L profit rule: zero or positive P&L at fill gets a fixed four-tick target. Negative P&L uses a native trailing stop at one chart range plus one tick, activated after five ticks of live profit from the actual fill. Shorts trail above the lowest observed price and longs below the highest; active stops never loosen across bars. The blue dashed recovery line shows the native stop price. Break-even or a loss resets recovery trailing until five ticks of profit is reached again. Recovery no longer submits market exits on opposite-color closes. The original protective loss stop remains active and the entry-time P&L category stays fixed for the trade.
+Pin and Shift entries share a session-P&L profit rule: zero or positive P&L at fill gets a target one active chart range from the actual fill (4 ticks on 4-tick bars, 6 ticks on 6-tick bars, and so on). Negative P&L waits for a completed opposite-color close that is strictly profitable relative to the actual average fill (before costs and execution slippage). Losing and break-even opposite-color closes stay open until the protective stop or a later profitable opposite-color close. No recovery trailing stop is submitted. The protective loss stop remains active, including any automatic promotion to two ticks of permitted loss after one full range of favorable movement and while a color-close market exit awaits its fill, and the entry-time P&L category stays fixed for the trade.
 
-All RangeBarTrading automatic loss exits allow at least nine ticks from the
-actual average entry price. The default protective stop remains two ranges
-plus one tick, with a nine-tick minimum; explicit stop settings may widen
-that distance but cannot reduce it. EMA bounce opposite-color trailing stops use the same minimum
-when their projected exit would lose money. Break-even and profitable trails
-can still tighten normally. This measures price movement, not elapsed bars.
-Manual break-even clicks and emergency flatten remain immediate overrides.
+All RangeBarTrading setups place a protective stop two range bars plus two
+ticks from the actual average fill, regardless of session P&L. Four-tick
+range bars use a ten-tick protective stop. The extra two ticks allow for the
+typical bid-ask spread; they do not measure live spread. Positive explicit
+stop settings may tighten this distance but cannot widen it. Break-even and
+profitable trails may tighten normally. The legacy EMA opposite-color trail
+retains its nine-tick minimum losing distance, with the separate protective
+stop still active. This measures price movement, not elapsed bars. Stop
+execution can slip beyond the stop price. Manual break-even clicks and
+emergency flatten remain immediate overrides.
 
 The active range must be 4 ticks, from the range input or completed-bar
 measurement. Otherwise the watch remains armed with a HUD message explaining
@@ -69,4 +67,4 @@ Validation: `python3 tools/check_four_tick_pinbar.py` compiles the production
 projection methods into a harness with recorded drawing/cancellation calls.
 It covers both directions, changing tails, boundary contact, penetration,
 invalid shapes, completed bars, continued watching after invalidation, the
-nine-tick automatic loss boundary, and profitable trailing exits.
+two-range-plus-two-tick protective cap, legacy trailing loss boundary, and profitable trailing exits.

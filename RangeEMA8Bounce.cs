@@ -29,8 +29,8 @@ namespace PowerLanguage.Indicator
         private const double StrongOneBarTrendSlopeDegrees = 30.0;
         private const double StrongOneBarRecoveryFraction = 0.75;
         private const double MinimumPenetrationTicks = 1.0;
-        // Match the live strategy: permit a four-and-a-half-tick two-bar
-        // pullback through the 8 EMA before the rejection resumes the trend.
+        // Permit a four-and-a-half-tick pullback through the 8 EMA before
+        // the rejection resumes the trend, without a fixed prior-bar pattern.
         private const double MaximumPenetrationTicks = 4.5;
         // EMA values are fractional-price values while range-bar highs/lows
         // are tick prices. Compare the measured penetration at half-tick
@@ -103,7 +103,7 @@ namespace PowerLanguage.Indicator
             public bool SlowSlopePass;
             public bool SlopeLeadPass;
             public bool PenetrationPass;
-            public bool TwoBarPullbackPass;
+            public bool HasTwoBarPullback; // Informational only; not an entry gate.
             public bool StrongOneBarRejectionPass;
             public bool ShallowTouchPass;
             public bool BarColorPass;
@@ -215,11 +215,11 @@ namespace PowerLanguage.Indicator
                     diagnostic.CloseOnTrendSide, diagnostic.Body,
                     diagnostic.LocalDisplacementTicks);
                 text.AppendFormat("Gates: separation={0}; 8slope={1}; 24slope={2}; lead={3}; " +
-                    "penetration={4}; two-bar pullback={5}; strong one-bar rejection={6}; " +
+                    "penetration={4}; former two-bar pattern (informational)={5}; strong one-bar rejection={6}; " +
                     "shallow touch={7}; color={8}; displacement={9}; final={10}\r\n\r\n",
                     diagnostic.SeparationPass, diagnostic.FastSlopePass,
                     diagnostic.SlowSlopePass, diagnostic.SlopeLeadPass,
-                    diagnostic.PenetrationPass, diagnostic.TwoBarPullbackPass,
+                    diagnostic.PenetrationPass, diagnostic.HasTwoBarPullback,
                     diagnostic.StrongOneBarRejectionPass, diagnostic.ShallowTouchPass,
                     diagnostic.BarColorPass, diagnostic.LocalDisplacementPass,
                     diagnostic.SignalPass);
@@ -318,8 +318,8 @@ namespace PowerLanguage.Indicator
             // The initial values are from the supplied positive examples.
             // The pullback itself can soften the current three-bar slope.
             // Judge both EMAs by their best directional three-bar slope in
-            // the recent 0-6 bar window, while the touch/rejection and
-            // two-bar pullback gates keep this from accepting stale trends.
+            // the recent 0-6 bar window. The remaining touch/rejection
+            // filters establish the bounce without fixed prior candle colors.
             result.SeparationPass = result.Direction != 0 &&
                                     result.SeparationTicks >= MinimumSeparationTicks;
             result.FastSlopePass = result.Direction > 0
@@ -338,19 +338,14 @@ namespace PowerLanguage.Indicator
             bool normalPenetrationPass = result.RangeCrossesFast &&
                 comparablePenetration >= MinimumPenetrationTicks &&
                 comparablePenetration <= MaximumPenetrationTicks;
-            // A steep trend may make a shallow two-bar pullback a valid
-            // rejection. In that variation the bar must still actually touch
-            // the 8 EMA, but its raw penetration may be below one tick.
-            result.TwoBarPullbackPass = HasTwoBarCounterTrendPullback(
+            // A shallow rejection may penetrate less than one tick, but must
+            // still actually touch the 8 EMA. Prior candle colors are not gates.
+            result.HasTwoBarPullback = HasTwoBarCounterTrendPullback(
                 result.Direction);
-            // APMA requires the two-bar pullback to be preceded by two bars
-            // that close with the established trend; a one-bar exception is
-            // intentionally not an APMA setup.
             result.StrongOneBarRejectionPass = false;
             result.ShallowTouchPass = result.RangeCrossesFast &&
                 result.PenetrationTicks >= 0 &&
-                result.PenetrationTicks < MinimumPenetrationTicks &&
-                result.TwoBarPullbackPass;
+                result.PenetrationTicks < MinimumPenetrationTicks;
             result.PenetrationPass = normalPenetrationPass ||
                                      result.ShallowTouchPass;
             result.BarColorPass = result.Direction > 0
@@ -360,8 +355,7 @@ namespace PowerLanguage.Indicator
                                            MinimumLocalDisplacementTicks;
             result.SignalPass = result.SeparationPass && result.FastSlopePass &&
                 result.SlowSlopePass && result.SlopeLeadPass &&
-                HasRequiredEmaFanOrStrong8To50Separation(result.Direction, tickSize) &&
-                result.TwoBarPullbackPass &&
+                HasRequiredEma8OrderAndGap(result.Direction, tickSize) &&
                 result.PenetrationPass && result.CloseOnTrendSide &&
                 result.BarColorPass && result.LocalDisplacementPass;
             return result;
@@ -389,21 +383,15 @@ namespace PowerLanguage.Indicator
                   (m_ProfileEMA[0] - m_SlowEMA[0]) / tickSize >= minimumGap;
         }
 
-        private bool HasRequiredEmaFanOrStrong8To50Separation(int direction,
-                                                                double tickSize)
+        private bool HasRequiredEma8OrderAndGap(int direction, double tickSize)
         {
-            if (HasRequiredEmaFan(direction, tickSize)) return true;
             double rangeTicks = Math.Abs(Bars.High[0] - Bars.Low[0]) / tickSize;
             double minimumGap = rangeTicks * 0.5;
-            double strongDistance = rangeTicks * 2.0;
             return direction > 0
-                ? m_FastEMA[0] > m_SlowEMA[0] && m_SlowEMA[0] > m_ProfileEMA[0] &&
-                  (m_FastEMA[0] - m_SlowEMA[0]) / tickSize >= minimumGap &&
-                  (m_FastEMA[0] - m_ProfileEMA[0]) / tickSize >= strongDistance
+                ? m_FastEMA[0] > m_SlowEMA[0] &&
+                  (m_FastEMA[0] - m_SlowEMA[0]) / tickSize >= minimumGap
                 : direction < 0 && m_FastEMA[0] < m_SlowEMA[0] &&
-                  m_SlowEMA[0] < m_ProfileEMA[0] &&
-                  (m_SlowEMA[0] - m_FastEMA[0]) / tickSize >= minimumGap &&
-                  (m_ProfileEMA[0] - m_FastEMA[0]) / tickSize >= strongDistance;
+                  (m_SlowEMA[0] - m_FastEMA[0]) / tickSize >= minimumGap;
         }
 
         private double RoundToIncrement(double value, double increment)

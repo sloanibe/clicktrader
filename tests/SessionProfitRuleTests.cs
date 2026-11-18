@@ -2,7 +2,11 @@ using System;
 using System.Drawing;
 
 class SessionProfitRuleTests {
-    const int SessionProfitTargetTicks = 4, OneBarProfitTargetTicks = 5;
+    class EnvironmentData { public bool IsRealTimeCalc = true; }
+    EnvironmentData Environment = new EnvironmentData();
+    class Logger { public void WriteLine(string message) { } }
+    Logger Output = new Logger();
+    const int OneBarProfitTargetTicks = 5;
     const int MinimumAutomaticLossTicks = 9;
     enum EBarState { Open, Close }
     enum ETLStyle { ToolDashed }
@@ -27,8 +31,8 @@ class SessionProfitRuleTests {
     BarData Bars = new BarData();
     StrategyData StrategyInfo = new StrategyData();
     CloseOrder m_CloseLongNextBar = new CloseOrder(), m_CloseShortNextBar = new CloseOrder();
+    CloseOrder m_ColorCloseLongNextBar = new CloseOrder(), m_ColorCloseShortNextBar = new CloseOrder();
     bool m_SessionProfitRuleActive = true, m_RecoveryModeActive = true;
-    bool m_RecoveryProjectionArmed;
     bool UseOppositeColorExitForProfits, m_ColorCloseExitRequested, m_OppositeColorProfitArmed;
     int m_ProfitRuleEntryBar = 10;
     double m_OppositeColorStopPrice, m_ProtectiveStopPrice, m_ProfitTargetPrice;
@@ -38,7 +42,7 @@ class SessionProfitRuleTests {
     ITrendLineObject m_PinBarStopLine, m_PinBarTargetLine;
     ITrendLineObject m_PinBarTailLine, m_PinBarCompletionLine, m_PinBarLabel;
     double UpdateAndGetGlobalPnL() { return StrategyInfo.OpenEquity; }
-    int GetProtectiveStopLossTicks(double tickSize) { return 9; }
+    int ProtectiveStopLossTicks;
     double? recoveryProjection;
     double rangeTicks = 4;
     double GetActiveRangeTicks(double tickSize) { return rangeTicks; }
@@ -60,12 +64,61 @@ class SessionProfitRuleTests {
     }
     static void Main() {
         var trade = new SessionProfitRuleTests();
-        foreach (bool globalMode in new[] {false, true}) {
-            trade.UseOppositeColorExitForProfits = globalMode;
-            Check(trade.GetProfitTargetTicksForNewTrade(0, .25) == 4, "zero P&L has 4T target");
-            Check(trade.GetProfitTargetTicksForNewTrade(100, .25) == 4, "positive P&L has 4T target");
-            Check(trade.GetProfitTargetTicksForNewTrade(-.01, .25) == 0, "negative P&L has no target");
+        foreach (int range in new[] {1, 2, 4, 5, 6, 7, 8, 12, 20}) {
+            trade.rangeTicks = range;
+            foreach (bool globalMode in new[] {false, true}) {
+                trade.UseOppositeColorExitForProfits = globalMode;
+                Check(trade.GetProfitTargetTicksForNewTrade(0, .25) == range, "zero P&L targets one range");
+                Check(trade.GetProfitTargetTicksForNewTrade(100, .25) == range, "positive P&L targets one range");
+                Check(trade.GetProfitTargetTicksForNewTrade(-.01, .25) == 0, "negative P&L has no target");
+            }
+            foreach (int side in new[] {1, -1}) foreach (double tick in new[] {.25, .5, 1.0}) {
+                ITrendLineObject stop = null, target = null;
+                trade.StrategyInfo.OpenEquity = 0;
+                trade.UpdateSessionExitProjectionLines(ref stop, ref target, 100, side, tick);
+                Check(stop.Price == 100 - side * (2 * range + 2) * tick,
+                      "stop preview uses two ranges plus two spread ticks");
+                Check(target.Price == 100 + side * range * tick, "target preview scales in either direction");
+                trade.m_ProtectiveStopPrice = stop.Price;
+                trade.m_ProfitTargetPrice = 100 + side * trade.GetProfitTargetTicksForNewTrade(0, tick) * tick;
+                trade.SubmitActiveExitOrders(side);
+                var limit = side > 0 ? trade.m_BuyExitLimit : trade.m_SellExitLimit;
+                var protective = side > 0 ? trade.m_BuyExitStop : trade.m_SellExitStop;
+                Check(limit.Price == target.Price && protective.Price == stop.Price,
+                      "submitted exits agree with preview for the same fill price");
+            }
         }
+        foreach (int side in new[] {1, -1})
+        foreach (int range in new[] {1, 2, 4, 6, 7, 8})
+        foreach (bool sessionRule in new[] {false, true})
+        foreach (double sessionPnl in new[] {-100.0, 0.0, 100.0})
+        foreach (bool pendingColorExit in new[] {false, true}) {
+            var protectedTrade = new SessionProfitRuleTests();
+            protectedTrade.rangeTicks = range;
+            protectedTrade.m_SessionProfitRuleActive = sessionRule;
+            protectedTrade.m_RecoveryModeActive = sessionPnl < 0;
+            protectedTrade.m_ColorCloseExitRequested = pendingColorExit;
+            protectedTrade.StrategyInfo.OpenEquity = sessionPnl;
+            protectedTrade.StrategyInfo.AvgEntryPrice = 100.25;
+            // An old saved input cannot widen the two-range-plus-spread cap.
+            protectedTrade.ProtectiveStopLossTicks = 100;
+            double stop = protectedTrade.StrategyInfo.AvgEntryPrice -
+                side * protectedTrade.GetProtectiveStopLossTicks(.25) * .25;
+            protectedTrade.m_ProtectiveStopPrice = stop;
+            protectedTrade.SubmitActiveExitOrders(side);
+            var protectiveOrder = side > 0 ? protectedTrade.m_BuyExitStop : protectedTrade.m_SellExitStop;
+            var wrongSideOrder = side > 0 ? protectedTrade.m_SellExitStop : protectedTrade.m_BuyExitStop;
+            Check(stop == 100.25 - side * (2 * range + 2) * .25,
+                  "protective stop anchored to actual average fill and capped at two ranges plus spread");
+            Check(protectiveOrder.Sends == 1 && protectiveOrder.Price == stop && wrongSideOrder.Sends == 0,
+                  "native protective stop submitted regardless of session P&L, setup category or pending color exit");
+        }
+        // A new range selection must replace the preceding target distance.
+        trade.rangeTicks = 4;
+        Check(trade.GetProfitTargetTicksForNewTrade(0, .25) == 4, "initial four-tick target");
+        trade.rangeTicks = 6;
+        Check(trade.GetProfitTargetTicksForNewTrade(0, .25) == 6, "six-tick target after range change");
+        trade.rangeTicks = 4;
         trade.m_SessionProfitRuleActive = false;
         trade.UseOppositeColorExitForProfits = false;
         Check(trade.GetProfitTargetTicksForNewTrade(-100, .25) == 5, "legacy fixed mode retained");
@@ -76,7 +129,7 @@ class SessionProfitRuleTests {
             ITrendLineObject stop = null, target = null;
             trade.StrategyInfo.OpenEquity = 0;
             trade.UpdateSessionExitProjectionLines(ref stop, ref target, 100, side, .25);
-            Check(stop.Price == 100 - side * 2.25, "protective preview matches 9T distance");
+            Check(stop.Price == 100 - side * 2.5, "protective preview matches 10T distance");
             Check(target.Price == 100 + side, "4T target preview on correct side");
             trade.UpdateSessionExitProjectionLines(ref stop, ref target, 100.25, side, .25);
             Check(target.Price == 100.25 + side, "target follows entry");
@@ -89,77 +142,65 @@ class SessionProfitRuleTests {
             trade.UpdateSessionExitProjectionLines(ref stop, ref target, 100, side, .25);
             Check(target != null, "nonnegative preview recreates target");
 
-            var recovery = new SessionProfitRuleTests();
-            recovery.m_ProtectiveStopPrice = 100 - side * 2.25;
-            var trail = side > 0 ? recovery.m_ColorTrailLongStop : recovery.m_ColorTrailShortStop;
-            foreach (int profitTicks in new[] {-1, 0, 1, 4}) {
-                recovery.Bars.High[0] = 120;
-                recovery.Bars.Low[0] = 80;
+            foreach (bool lastBarOnChart in new[] {false, true})
+            foreach (int profitTicks in new[] {-5, -1, 0, 1, 2, 5, 12}) {
+                var recovery = new SessionProfitRuleTests();
+                recovery.m_ProtectiveStopPrice = 100 - side * 2.5;
                 recovery.Bars.Close[0] = 100 + side * profitTicks * .25;
+                recovery.Bars.Open[0] = recovery.Bars.Close[0] + side * .25;
+                recovery.Bars.High[0] = 120; recovery.Bars.Low[0] = 80;
+                var trail = side > 0 ? recovery.m_ColorTrailLongStop : recovery.m_ColorTrailShortStop;
+                var close = side > 0 ? recovery.m_ColorCloseLongNextBar : recovery.m_ColorCloseShortNextBar;
                 recovery.UpdateSessionProfitExit(side, .25);
                 recovery.SubmitActiveExitOrders(side);
-                Check(!recovery.m_OppositeColorProfitArmed && recovery.recoveryProjection == null && trail.Sends == 0,
-                      "live profit below five ticks cannot arm trail despite old extremes");
-            }
-            foreach (int profitTicks in new[] {5, 8, 12}) {
-                recovery.Bars.Close[0] = 100 + side * profitTicks * .25;
+                Check(close.Sends == 0, "forming opposite bar cannot exit, regardless of old extremes");
+                recovery.Bars.Status = EBarState.Close;
+                recovery.Bars.CurrentBar = recovery.m_ProfitRuleEntryBar;
                 recovery.UpdateSessionProfitExit(side, .25);
-                recovery.SubmitActiveExitOrders(side);
-                Check(recovery.m_OppositeColorProfitArmed && trail.Price == 100 + side * (profitTicks - 5) * .25,
-                      "native stop follows favorable live price at range plus one tick distance");
-                Check(recovery.recoveryProjection == trail.Price, "guide matches actual stop order");
+                Check(close.Sends == 0, "entry bar cannot trigger color exit");
                 recovery.Bars.CurrentBar++;
-            }
-            int sends = trail.Sends;
-            recovery.Bars.Close[0] = 100 + side * 10 * .25;
-            recovery.Bars.Status = EBarState.Close;
-            recovery.Bars.Open[0] = 100 + side * 11 * .25;
-            recovery.UpdateSessionProfitExit(side, .25);
-            recovery.SubmitActiveExitOrders(side);
-            Check(trail.Price == 100 + side * 7 * .25 && trail.Sends == sends + 1,
-                  "new bar and retracement cannot loosen range plus one tick stop");
-            Check(recovery.m_CloseLongNextBar.Sends + recovery.m_CloseShortNextBar.Sends == 0 &&
-                  !recovery.m_ColorCloseExitRequested, "opposite color close never sends recovery market exit");
-            foreach (int resetTicks in new[] {0, -1}) {
-                recovery.Bars.Close[0] = 100 + side * resetTicks * .25;
+                recovery.Environment.IsRealTimeCalc = false;
                 recovery.UpdateSessionProfitExit(side, .25);
-                sends = trail.Sends;
-                recovery.SubmitActiveExitOrders(side);
-                Check(!recovery.m_RecoveryProjectionArmed && !recovery.m_OppositeColorProfitArmed &&
-                      recovery.recoveryProjection == null && recovery.m_OppositeColorStopPrice == 0 && trail.Sends == sends,
-                      "break-even or loss resets guide and stops submitting recovery stop");
-                recovery.Bars.Close[0] = 100 + side * 4 * .25;
-                recovery.UpdateSessionProfitExit(side, .25);
-                Check(!recovery.m_OppositeColorProfitArmed, "four ticks cannot rearm stop after reset");
-                recovery.Bars.Close[0] = 100 + side * 5 * .25;
+                Check(close.Sends == 0, "historical calculation cannot submit market exit");
+                recovery.Environment.IsRealTimeCalc = true;
+                recovery.Bars.LastBarOnChart = lastBarOnChart;
                 recovery.UpdateSessionProfitExit(side, .25);
                 recovery.SubmitActiveExitOrders(side);
-                Check(trail.Price == 100 && recovery.m_OppositeColorProfitArmed,
-                      "fresh five tick profit rearms range plus one tick trail");
+                Check(close.Sends == (profitTicks > 0 ? 1 : 0),
+                      "live completed opposite close exits profitable positions even after a new chart bar exists");
+                Check(recovery.m_ColorCloseExitRequested == (profitTicks > 0), "exit request matches profitability");
+                Check(trail.Sends == 0 && !recovery.m_OppositeColorProfitArmed &&
+                      recovery.recoveryProjection == null, "recovery never submits intrabar trailing stop");
+                var protective = side > 0 ? recovery.m_BuyExitStop : recovery.m_SellExitStop;
+                Check(protective.Sends == 2 && protective.Price == 100 - side * 2.5,
+                      "original protective stop remains active while holding or waiting for exit fill");
+                recovery.UpdateSessionProfitExit(side, .25);
+                recovery.Bars.CurrentBar++;
+                recovery.UpdateSessionProfitExit(side, .25);
+                Check(close.Sends == (profitTicks > 0 ? 1 : 0), "repeated updates cannot duplicate market exit");
+                Check(recovery.m_CloseLongNextBar.Sends == 0 && recovery.m_CloseShortNextBar.Sends == 0,
+                      "color close uses its dedicated order and never emergency flatten orders");
+                var wrongSideClose = side > 0 ? recovery.m_ColorCloseShortNextBar : recovery.m_ColorCloseLongNextBar;
+                Check(wrongSideClose.Sends == 0, "color close never sends the opposite position's exit");
             }
-            Check(recovery.m_ProtectiveStopPrice == 100 - side * 2.25,
-                  "original protective stop remains unchanged");
-            // Different chart ranges must produce different native distances.
-            foreach (int chartRange in new[] {4, 5, 8, 12}) {
-                var sized = new SessionProfitRuleTests();
-                sized.rangeTicks = chartRange;
-                sized.Bars.Close[0] = 100 + side * 20 * .25;
-                sized.UpdateSessionProfitExit(side, .25);
-                sized.SubmitActiveExitOrders(side);
-                var sizedStop = side > 0 ? sized.m_ColorTrailLongStop : sized.m_ColorTrailShortStop;
-                Check(sizedStop.Price == 100 + side * (20 - chartRange - 1) * .25,
-                      "trailing distance uses chart range plus one tick");
+            foreach (bool doji in new[] {false, true}) {
+                var hold = new SessionProfitRuleTests();
+                hold.Bars.Status = EBarState.Close;
+                hold.Bars.Close[0] = 100 + side;
+                hold.Bars.Open[0] = hold.Bars.Close[0] - (doji ? 0 : side * .25);
+                hold.UpdateSessionProfitExit(side, .25);
+                Check(!hold.m_ColorCloseExitRequested, "profitable same-color and doji bars stay open");
             }
-            var unknown = new SessionProfitRuleTests();
-            unknown.rangeTicks = 0;
-            unknown.Bars.Close[0] = 100 + side * 2;
-            unknown.UpdateSessionProfitExit(side, .25);
-            unknown.SubmitActiveExitOrders(side);
-            Check(!unknown.m_OppositeColorProfitArmed && unknown.recoveryProjection == null,
-                  "unknown range cannot submit trailing stop");
-            recovery.UpdateSessionProfitExit(0, .25);
-            Check(!recovery.m_OppositeColorProfitArmed && !recovery.m_RecoveryProjectionArmed &&
-                  recovery.recoveryProjection == null, "flat clears trail and guide");
+            var recovering = new SessionProfitRuleTests();
+            recovering.Bars.Status = EBarState.Close;
+            foreach (int profitTicks in new[] {-4, 0, 1}) {
+                recovering.Bars.Close[0] = 100 + side * profitTicks * .25;
+                recovering.Bars.Open[0] = recovering.Bars.Close[0] + side * .25;
+                recovering.UpdateSessionProfitExit(side, .25);
+                Check(recovering.m_ColorCloseExitRequested == (profitTicks > 0),
+                      "losing trade can recover and exit on a later profitable opposite close");
+                recovering.Bars.CurrentBar++;
+            }
             var profitable = new SessionProfitRuleTests();
             profitable.m_RecoveryModeActive = false;
             profitable.Bars.Status = EBarState.Close;

@@ -1,0 +1,312 @@
+{
+  "schema_version": 1,
+  "protocol_id": "first_trade_v1_2026_11_11",
+  "created_utc": "2026-11-12T07:31:24.820885+00:00",
+  "research_history_end": "2026-11-11",
+  "contract_root": "MES",
+  "tick_size": 0.25,
+  "range_ticks": 6,
+  "timezone": "America/Los_Angeles",
+  "entry_start": 390,
+  "entry_end": 840,
+  "session_open_hour": 15,
+  "session_close_hour": 14,
+  "minimum_context_bars": 280,
+  "target_ticks": 6,
+  "failure_ticks": 12,
+  "baseline8": {
+    "gap": 4.0,
+    "slope8": 39,
+    "slope24": 39,
+    "penetration_max": 4.5,
+    "pattern": "any",
+    "displacement": 1,
+    "near": 0,
+    "tail": 0,
+    "recovery": 0,
+    "current8": -999,
+    "efficiency": 0,
+    "hours": "all",
+    "baseline": true
+  },
+  "baseline24": {
+    "gap": "dynamic",
+    "gap_mode": "average",
+    "fast_min": 18,
+    "slow_min": 20,
+    "near": 1,
+    "penetration_max": 6,
+    "tail_min": 0,
+    "current8_min": -999,
+    "current24_min": -999,
+    "pattern": "any",
+    "ordered_bars": 0,
+    "efficiency": 0,
+    "fast_window": 7,
+    "slow_window": 5,
+    "allow_doji": false,
+    "body_max": 6
+  },
+  "profiles": {
+    "baseline_combined": {
+      "ema8": {
+        "name": "baseline",
+        "confirmations": [],
+        "gap8": 4,
+        "current24": null,
+        "tail24": 0,
+        "required": null,
+        "disabled": false
+      },
+      "ema24": {
+        "name": "baseline",
+        "confirmations": [],
+        "gap8": 4,
+        "current24": null,
+        "tail24": 0,
+        "required": null,
+        "disabled": false
+      },
+      "start8": 390,
+      "end8": 840,
+      "start24": 390,
+      "end24": 840,
+      "mode": "either",
+      "historical_profile": "baseline_combined",
+      "origin": "Frozen from original first-daily study"
+    },
+    "combined_waiting_v1": {
+      "ema8": {
+        "name": "gap11",
+        "confirmations": [],
+        "gap8": 11,
+        "current24": null,
+        "tail24": 0,
+        "required": null,
+        "disabled": false
+      },
+      "ema24": {
+        "name": "slope30",
+        "confirmations": [],
+        "gap8": 4,
+        "current24": 30,
+        "tail24": 0,
+        "required": null,
+        "disabled": false
+      },
+      "start8": 405,
+      "end8": 840,
+      "start24": 420,
+      "end24": 840,
+      "mode": "either",
+      "historical_profile": "combined_selected_legs",
+      "origin": "Frozen from original first-daily study"
+    },
+    "ema8_waiting_v1": {
+      "ema8": {
+        "name": "gap11",
+        "confirmations": [],
+        "gap8": 11,
+        "current24": null,
+        "tail24": 0,
+        "required": null,
+        "disabled": false
+      },
+      "ema24": {
+        "name": "off",
+        "confirmations": [],
+        "gap8": 4,
+        "current24": null,
+        "tail24": 0,
+        "required": null,
+        "disabled": true
+      },
+      "start8": 405,
+      "end8": 840,
+      "start24": 405,
+      "end24": 840,
+      "mode": "either",
+      "historical_profile": "optimized_8_only",
+      "origin": "Frozen from original first-daily study"
+    },
+    "ema24_waiting_v1": {
+      "ema8": {
+        "name": "off",
+        "confirmations": [],
+        "gap8": 4,
+        "current24": null,
+        "tail24": 0,
+        "required": null,
+        "disabled": true
+      },
+      "ema24": {
+        "name": "slope30",
+        "confirmations": [],
+        "gap8": 4,
+        "current24": 30,
+        "tail24": 0,
+        "required": null,
+        "disabled": false
+      },
+      "start8": 420,
+      "end8": 840,
+      "start24": 420,
+      "end24": 840,
+      "mode": "either",
+      "historical_profile": "optimized_24_only",
+      "origin": "Frozen from original first-daily study"
+    },
+    "rsi_combined_frozen": {
+      "ema8": {
+        "name": "RSI28",
+        "confirmations": [
+          "rsi8_28"
+        ],
+        "gap8": 4,
+        "current24": null,
+        "tail24": 0,
+        "required": null,
+        "disabled": false
+      },
+      "ema24": {
+        "name": "RSI5",
+        "confirmations": [
+          "rsi24_5"
+        ],
+        "gap8": 4,
+        "current24": null,
+        "tail24": 0,
+        "required": null,
+        "disabled": false
+      },
+      "start8": 390,
+      "end8": 840,
+      "start24": 390,
+      "end24": 840,
+      "mode": "either",
+      "historical_profile": "prior_RSI_combined",
+      "origin": "Frozen from original first-daily study"
+    },
+    "ema8_stoch0630_frozen": {
+      "ema8": {
+        "name": "Stoch14",
+        "confirmations": [
+          "stoch14_cross"
+        ],
+        "gap8": 4,
+        "current24": null,
+        "tail24": 0,
+        "required": null,
+        "disabled": false
+      },
+      "ema24": {
+        "name": "off",
+        "confirmations": [],
+        "gap8": 4,
+        "current24": null,
+        "tail24": 0,
+        "required": null,
+        "disabled": true
+      },
+      "start8": 390,
+      "end8": 840,
+      "start24": 390,
+      "end24": 840,
+      "mode": "either",
+      "historical_profile": "Stoch8_only",
+      "origin": "Frozen from original first-daily study"
+    },
+    "ema8_stoch0645_frozen": {
+      "ema8": {
+        "name": "Stoch14",
+        "confirmations": [
+          "stoch14_cross"
+        ],
+        "gap8": 4,
+        "current24": null,
+        "tail24": 0,
+        "required": null,
+        "disabled": false
+      },
+      "ema24": {
+        "name": "off",
+        "confirmations": [],
+        "gap8": 4,
+        "current24": null,
+        "tail24": 0,
+        "required": null,
+        "disabled": true
+      },
+      "start8": 405,
+      "end8": 840,
+      "start24": 405,
+      "end24": 840,
+      "mode": "either",
+      "historical_profile": "retrospective_Stoch8_after0645",
+      "origin": "Retrospectively highlighted on original research dates"
+    }
+  },
+  "primitives": {
+    "rsi24_5": {
+      "kind": "rsi",
+      "rule": {
+        "length": 5,
+        "family": "level",
+        "minimum": 0,
+        "maximum": 65,
+        "momentum_bars": 5,
+        "momentum_points": 0,
+        "mean_bars": 0,
+        "dip_bars": 5,
+        "dip_level": 40
+      }
+    },
+    "rsi8_28": {
+      "kind": "rsi",
+      "rule": {
+        "length": 28,
+        "family": "level",
+        "minimum": 0,
+        "maximum": 100,
+        "momentum_bars": 3,
+        "momentum_points": 0,
+        "mean_bars": 3,
+        "dip_bars": 5,
+        "dip_level": 40
+      }
+    },
+    "stoch14_cross": {
+      "kind": "stoch",
+      "rule": {
+        "length": 14,
+        "k_smooth": 3,
+        "d_smooth": 3,
+        "family": "cross_d",
+        "minimum": 0,
+        "maximum": 100,
+        "momentum_bars": 0,
+        "momentum_points": 0,
+        "above_d": false,
+        "dip_bars": 5,
+        "dip_level": 20
+      }
+    }
+  },
+  "evaluator_sha256": {
+    "optimize_ema8_bounce.py": "6a4621bac0684f98d4445d9858d9c302ec8cbffdf52057dd70fff71d5f2436cf",
+    "optimize_ema24_signal_quality.py": "0cbf723f5ceb61c67e22cec18e70406d06845a16a897ffb1268b58ffbcd1b340",
+    "study_ema8_rsi.py": "af46c9f72a851b031f469ba9401c8c34687a3488cb34a3d2d8501d51bd50d766",
+    "study_ema8_stochastic.py": "81ecefab70b6394541700667d124a1572dbe771e569fda337b3efd04c652d7e5",
+    "optimize_ema8_signal_quality.py": "0a3c895bec6ed70db35eefb5a22dcf60b3b0518764029a0e119c4df58881fd51"
+  },
+  "calibration_indicator_sha256": {
+    "RangeEMA8Bounce.cs": "bf1839d757bde57f993181230af1649b00eb418f4d8bfb968dff45b56deb66ed",
+    "RangeEMA24Bounce.cs": "84b188c9fa3796d34a9ff330b2c1962c22ca187bb23f8a1848eafc45b1e45411"
+  },
+  "historical_reference": "analysis_output/first_daily_ema_bounce_2026_11_11",
+  "notes": [
+    "Do not auto-edit thresholds during daily validation. Parameter research produces separate next-session hypotheses.",
+    "research_history_end separates historical replay from later frozen-rule data; later data is genuinely forward only if rules were frozen before those sessions and not retuned.",
+    "EMA24 waiting leg uses current THREE-BAR angle >=30 while retaining baseline mean-five >=20."
+  ]
+}

@@ -14,75 +14,16 @@ namespace PowerLanguage.Indicator
     {
         private const int FastEmaLength = 8;
         private const int SlowEmaLength = 24;
-        private const int ProfileEmaLength = 50;
         private const int SlopeBars = 3;
-        private const int SlopeLookbackBars = 6;
-        private const double MinimumSlopeDegrees = 20.0;
-        // A historical strong slope is not enough if the 24 EMA has flattened
-        // or reversed on the actual bounce bar.
-        private const double MinimumCurrentSlopeDegrees = 15.0;
-        private const double MinimumFanGapBarFraction = 0.475;
-        // A completed range bar can reject just short of the EMA.  Treat a
-        // near-touch (up to one tick) as a valid 24 bounce.
-        private const double EmaTouchToleranceTicks = 1.0;
-        private const double MinimumEmaSeparationTicks = 2.0;
-        private const double MinimumCurrentEmaSeparationTicks = 1.5;
-        // Treat each displayed arrow as a completed virtual entry.  A new
-        // arrow cannot be printed until that virtual trade has reached one
-        // of these exits on a later completed bar.
-        private const int ReentryProfitTargetTicks = 5;
-        private const int ReentryStopLossTicks = 10;
-        private const int ProfilePersistenceBars = 4;
-        private const double ProfileMinFastSlowSeparationTicks = 3.0;
-        private const double ProfileMinSlowTrendSeparationTicks = 2.0;
-        private const double ProfileMinFastTrendSeparationTicks = 5.0;
-        private const double ProfileMinFastSlopeDegrees = 20.0;
-        private const double ProfileMinSlowSlopeDegrees = 20.0;
-        private const double ProfileMinTrendSlopeDegrees = 10.0;
-        private const double ProfileMaximumCompressionTicks = 1.0;
+        private const int FastSlopeLookbackBars = 7;
 
         [Input] public bool ShowDisplay { get; set; }
 
         private XAverage m_FastEMA;
         private XAverage m_SlowEMA;
-        private XAverage m_ProfileEMA;
-        private IPlotObject m_SignalPlot;
-        private PendingDisplaySignal m_PendingDisplaySignal;
+        private int m_LastSignalBar;
         private readonly List<IDrawObject> m_DisplayDrawings =
             new List<IDrawObject>();
-        private bool m_VirtualTradeActive;
-        private int m_VirtualTradeDirection;
-        private double m_VirtualTradeEntryPrice;
-
-        private class BounceDiagnostic
-        {
-            public int Direction;
-            public double FastEma;
-            public double SlowEma;
-            public double SeparationTicks;
-            public double BestSeparationTicks;
-            public double RequiredSeparationTicks;
-            public double BestSlopeDegrees;
-            public double CurrentSlopeDegrees;
-            public double EmaRangeGapTicks;
-            public bool SeparationPass;
-            public bool CurrentSeparationPass;
-            public bool SlopePass;
-            public bool CurrentSlopePass;
-            public bool TouchPass;
-            public bool ClosePass;
-            public bool BarColorPass;
-        }
-
-        private class PendingDisplaySignal
-        {
-            public int BarNumber;
-            public DateTime Time;
-            public int Direction;
-            public double Low;
-            public double High;
-        }
-
         public RangeEMA24Bounce(object ctx) : base(ctx)
         {
             ShowDisplay = true;
@@ -92,292 +33,77 @@ namespace PowerLanguage.Indicator
         {
             m_FastEMA = new XAverage(this);
             m_SlowEMA = new XAverage(this);
-            m_ProfileEMA = new XAverage(this);
-            m_SignalPlot = AddPlot(new PlotAttributes("24 EMA Bounce", EPlotShapes.Point,
-                Color.DarkViolet, Color.Empty, 10, 0, true));
         }
 
         protected override void StartCalc()
         {
             ClearDisplayDrawings();
-            m_PendingDisplaySignal = null;
-            ResetVirtualTrade();
             m_FastEMA.Length = FastEmaLength;
             m_FastEMA.Price = Bars.Close;
             m_SlowEMA.Length = SlowEmaLength;
             m_SlowEMA.Price = Bars.Close;
-            m_ProfileEMA.Length = ProfileEmaLength;
-            m_ProfileEMA.Price = Bars.Close;
         }
 
         protected override void CalcBar()
         {
-            m_SignalPlot.Set(Double.NaN);
             if (!ShowDisplay)
             {
                 ClearDisplayDrawings();
-                m_PendingDisplaySignal = null;
                 return;
             }
 
             // Mark only a completed bar; a live bar is not a historical
             // signal and must not create an early or repeated arrow.
             if (Bars.Status != EBarState.Close ||
-                Bars.CurrentBar < SlopeBars + SlopeLookbackBars) return;
+                Bars.CurrentBar < SlopeBars + FastSlopeLookbackBars) return;
 
             double tickSize = (double)Bars.Info.MinMove / Bars.Info.PriceScale;
             if (tickSize <= 0) tickSize = 0.25;
-            DrawPendingArrowIfTimestampIsUnique(tickSize);
 
-            BounceDiagnostic diagnostic = BuildDiagnostic(tickSize);
-            if (!diagnostic.SeparationPass || !diagnostic.SlopePass ||
-                !diagnostic.TouchPass || !diagnostic.ClosePass ||
-                !diagnostic.BarColorPass ||
-                !HasRequiredEmaFan(diagnostic.Direction, tickSize))
-                return;
-
-            DrawBounceArrow(diagnostic.Direction, tickSize);
-            QueueDisplayArrow(diagnostic.Direction);
-        }
-
-        private void StartVirtualTrade(int direction, double entryPrice)
-        {
-            m_VirtualTradeActive = direction != 0;
-            m_VirtualTradeDirection = direction;
-            m_VirtualTradeEntryPrice = entryPrice;
-        }
-
-        private void UpdateVirtualTrade(double tickSize)
-        {
-            double profitTarget = m_VirtualTradeDirection > 0
-                ? m_VirtualTradeEntryPrice + (ReentryProfitTargetTicks * tickSize)
-                : m_VirtualTradeEntryPrice - (ReentryProfitTargetTicks * tickSize);
-            double stopPrice = m_VirtualTradeDirection > 0
-                ? m_VirtualTradeEntryPrice - (ReentryStopLossTicks * tickSize)
-                : m_VirtualTradeEntryPrice + (ReentryStopLossTicks * tickSize);
-
-            bool targetReached = m_VirtualTradeDirection > 0
-                ? Bars.High[0] >= profitTarget
-                : Bars.Low[0] <= profitTarget;
-            bool stoppedOut = m_VirtualTradeDirection > 0
-                ? Bars.Low[0] <= stopPrice
-                : Bars.High[0] >= stopPrice;
-
-            // A completed range bar provides only its high and low, not the
-            // intrabar path.  If both exits are touched, use stop-first
-            // handling so historical arrows never assume an unavailable fill.
-            if (stoppedOut || targetReached)
-                ResetVirtualTrade();
-        }
-
-        private void ResetVirtualTrade()
-        {
-            m_VirtualTradeActive = false;
-            m_VirtualTradeDirection = 0;
-            m_VirtualTradeEntryPrice = 0;
-        }
-
-        private bool HasRequiredEmaFan(int direction, double tickSize)
-        {
-            double rangeTicks = Math.Abs(Bars.High[0] - Bars.Low[0]) / tickSize;
-            double minimumGap = rangeTicks * MinimumFanGapBarFraction;
-            return direction > 0
-                ? m_FastEMA[0] > m_SlowEMA[0] && m_SlowEMA[0] > m_ProfileEMA[0] &&
-                  (m_FastEMA[0] - m_SlowEMA[0]) / tickSize >= minimumGap &&
-                  (m_SlowEMA[0] - m_ProfileEMA[0]) / tickSize >= minimumGap
-                : direction < 0 && m_FastEMA[0] < m_SlowEMA[0] && m_SlowEMA[0] < m_ProfileEMA[0] &&
-                  (m_SlowEMA[0] - m_FastEMA[0]) / tickSize >= minimumGap &&
-                  (m_ProfileEMA[0] - m_SlowEMA[0]) / tickSize >= minimumGap;
-        }
-
-        private int GetTrendDirection()
-        {
-            if (m_FastEMA[0] > m_SlowEMA[0]) return 1;
-            if (m_FastEMA[0] < m_SlowEMA[0]) return -1;
-            return 0;
-        }
-
-        private BounceDiagnostic BuildDiagnostic(double tickSize)
-        {
-            BounceDiagnostic result = new BounceDiagnostic();
-            result.Direction = GetTrendDirection();
-            result.FastEma = m_FastEMA[0];
-            result.SlowEma = m_SlowEMA[0];
-            result.RequiredSeparationTicks = MinimumEmaSeparationTicks;
-            result.SeparationTicks = result.Direction > 0
-                ? m_FastEMA[0] - m_SlowEMA[0]
-                : m_SlowEMA[0] - m_FastEMA[0];
-            result.SeparationTicks /= tickSize;
-            result.BestSeparationTicks = GetBestDirectionalSeparation(
-                result.Direction, tickSize);
-            result.CurrentSeparationPass = result.Direction != 0 &&
-                result.SeparationTicks >= MinimumCurrentEmaSeparationTicks;
-            result.SeparationPass = result.CurrentSeparationPass &&
-                result.BestSeparationTicks >= result.RequiredSeparationTicks;
-
-            result.BestSlopeDegrees = GetBestDirectionalSlope(
-                result.Direction, tickSize);
-            bool bestSlopePass = result.Direction > 0
-                ? result.BestSlopeDegrees >= MinimumSlopeDegrees
-                : result.Direction < 0 &&
-                  result.BestSlopeDegrees <= -MinimumSlopeDegrees;
-            result.CurrentSlopeDegrees = GetAngle(m_SlowEMA[0],
-                m_SlowEMA[SlopeBars], SlopeBars, tickSize);
-            result.CurrentSlopePass = result.Direction > 0
-                ? result.CurrentSlopeDegrees >= MinimumCurrentSlopeDegrees
-                : result.Direction < 0 &&
-                  result.CurrentSlopeDegrees <= -MinimumCurrentSlopeDegrees;
-            result.SlopePass = bestSlopePass && result.CurrentSlopePass;
-
-            if (m_SlowEMA[0] < Bars.Low[0])
-                result.EmaRangeGapTicks = (Bars.Low[0] - m_SlowEMA[0]) / tickSize;
-            else if (m_SlowEMA[0] > Bars.High[0])
-                result.EmaRangeGapTicks = (m_SlowEMA[0] - Bars.High[0]) / tickSize;
-            else
-                result.EmaRangeGapTicks = 0;
-            result.TouchPass = result.EmaRangeGapTicks <= EmaTouchToleranceTicks;
-            result.ClosePass = result.Direction > 0
-                ? Bars.Close[0] > m_SlowEMA[0]
-                : result.Direction < 0 && Bars.Close[0] < m_SlowEMA[0];
-            // A zero-body range bar closes at its directional completion
-            // extreme, so classify it with the established EMA trend.
-            result.BarColorPass = result.Direction > 0
-                ? Bars.Close[0] >= Bars.Open[0]
-                : result.Direction < 0 && Bars.Close[0] <= Bars.Open[0];
-            return result;
-        }
-
-        private double GetBestDirectionalSeparation(int direction, double tickSize)
-        {
-            if (direction == 0) return 0;
-            double best = Double.NegativeInfinity;
-            for (int barsBack = 0; barsBack <= SlopeLookbackBars; barsBack++)
+            // Seven fast-slope readings, each spanning three bars, require
+            // ten EMA values. Slow slope and separation still average five bars.
+            double[] fast = new double[FastSlopeLookbackBars + SlopeBars];
+            double[] slow = new double[FastSlopeLookbackBars + SlopeBars];
+            for (int back = 0; back < fast.Length; back++)
             {
-                double separation = direction > 0
-                    ? m_FastEMA[barsBack] - m_SlowEMA[barsBack]
-                    : m_SlowEMA[barsBack] - m_FastEMA[barsBack];
-                best = Math.Max(best, separation / tickSize);
+                fast[back] = m_FastEMA[back];
+                slow[back] = m_SlowEMA[back];
             }
-            return best;
+            int direction = Range24BounceRules.Evaluate(fast, slow, tickSize,
+                Bars.Open[0], Bars.Low[0], Bars.High[0], Bars.Close[0]);
+            if (direction == 0) return;
+            DrawBounceArrow(direction, tickSize);
         }
 
-        private double GetBestDirectionalSlope(int direction, double tickSize)
-        {
-            // Use the strategy's normalized angle: EMA price rise over a run
-            // of one minimum price increment per bar.  A pullback can flatten
-            // today's reading, so any qualifying directional slope from this
-            // bar through six bars ago validates the setup.
-            double best = direction > 0 ? Double.NegativeInfinity : Double.PositiveInfinity;
-            if (direction == 0) return 0;
-            for (int barsBack = 0; barsBack <= SlopeLookbackBars; barsBack++)
-            {
-                double angle = GetAngle(m_SlowEMA[barsBack],
-                                        m_SlowEMA[barsBack + SlopeBars],
-                                        SlopeBars, tickSize);
-                if (direction > 0) best = Math.Max(best, angle);
-                else best = Math.Min(best, angle);
-            }
-            return best;
-        }
-
-        private double GetBestPriorDirectionalSlowSlope(int direction, double tickSize)
-        {
-            if (direction == 0) return 0;
-            double best = direction > 0 ? Double.NegativeInfinity : Double.PositiveInfinity;
-            for (int barsBack = 1; barsBack <= SlopeLookbackBars; barsBack++)
-            {
-                double angle = GetAngle(m_SlowEMA[barsBack],
-                                        m_SlowEMA[barsBack + SlopeBars],
-                                        SlopeBars, tickSize);
-                best = direction > 0 ? Math.Max(best, angle) : Math.Min(best, angle);
-            }
-            return best;
-        }
-
-        private bool HasTradeProfileDirection(int direction, double tickSize)
-        {
-            return direction != 0 && HasTradeProfileDirectionAt(direction, 0, tickSize);
-        }
-
-        private bool HasTradeProfileDirectionAt(int direction, int barsBack,
-                                                 double tickSize)
-        {
-            double fast = m_FastEMA[barsBack];
-            double slow = m_SlowEMA[barsBack];
-            double trend = m_ProfileEMA[barsBack];
-            bool ordered = direction > 0 ? fast > slow && slow > trend :
-                           fast < slow && slow < trend;
-            if (!ordered ||
-                Math.Abs(fast - slow) / tickSize < ProfileMinFastSlowSeparationTicks ||
-                Math.Abs(slow - trend) / tickSize < ProfileMinSlowTrendSeparationTicks ||
-                Math.Abs(fast - trend) / tickSize < ProfileMinFastTrendSeparationTicks)
-                return false;
-            // A 24-EMA pullback can flatten its current slope. Retain the
-            // trend if the 24 EMA reached the required slope anywhere in the
-            // most recent six completed range bars.
-            double slowSlope = GetBestPriorDirectionalSlowSlope(direction, tickSize);
-            double trendSlope = GetAngle(m_ProfileEMA[barsBack],
-                                         m_ProfileEMA[barsBack + SlopeBars],
-                                         SlopeBars, tickSize);
-            return direction > 0
-                ? slowSlope >= ProfileMinSlowSlopeDegrees &&
-                  trendSlope >= ProfileMinTrendSlopeDegrees
-                : slowSlope <= -ProfileMinSlowSlopeDegrees &&
-                  trendSlope <= -ProfileMinTrendSlopeDegrees;
-        }
-
+        // DISPLAY_BEGIN
         private void DrawBounceArrow(int direction, double tickSize)
         {
-            m_SignalPlot.Set(direction > 0
-                ? Bars.Low[0] - (3 * tickSize)
-                : Bars.High[0] + (3 * tickSize));
-        }
-
-        private void QueueDisplayArrow(int direction)
-        {
-            m_PendingDisplaySignal = new PendingDisplaySignal
-            {
-                BarNumber = Bars.CurrentBar, Time = Bars.Time[0], Direction = direction,
-                Low = Bars.Low[0], High = Bars.High[0]
-            };
-        }
-
-        private void DrawPendingArrowIfTimestampIsUnique(double tickSize)
-        {
-            PendingDisplaySignal signal = m_PendingDisplaySignal;
-            if (signal == null || Bars.CurrentBar <= signal.BarNumber) return;
-            bool isUnique = Bars.CurrentBar == signal.BarNumber + 1 &&
-                Bars.Time[0] != signal.Time && Bars.Time[2] != signal.Time;
-            m_PendingDisplaySignal = null;
-            if (!isUnique) return;
-            double arrowPrice = signal.Direction > 0 ? signal.Low - (2 * tickSize)
-                                                     : signal.High + (2 * tickSize);
-            IArrowObject arrow = DrwArrow.Create(new ChartPoint(signal.Time, arrowPrice),
-                                                  signal.Direction < 0);
+            if (m_LastSignalBar == Bars.CurrentBar) return;
+            // Bar-number anchoring distinguishes range bars sharing a time
+            // and lets the arrow appear as soon as the signal bar completes.
+            double arrowPrice = direction > 0 ? Bars.Low[0] - (2 * tickSize)
+                                              : Bars.High[0] + (2 * tickSize);
+            IArrowObject arrow = DrwArrow.Create(
+                new ChartPoint(Bars.CurrentBar, arrowPrice), direction < 0);
             if (arrow != null)
             {
                 arrow.Color = Color.DarkViolet;
                 arrow.Size = 4;
                 m_DisplayDrawings.Add(arrow);
             }
-            double labelPrice = signal.Direction > 0 ? signal.Low - (4 * tickSize)
-                                                     : signal.High + (4 * tickSize);
-            ITextObject label = DrwText.Create(new ChartPoint(signal.Time, labelPrice), "24");
+            m_LastSignalBar = Bars.CurrentBar;
+            double labelPrice = direction > 0 ? Bars.Low[0] - (4 * tickSize)
+                                              : Bars.High[0] + (4 * tickSize);
+            ITextObject label = DrwText.Create(new ChartPoint(Bars.CurrentBar, labelPrice), "24");
             if (label == null) return;
             label.Color = Color.DarkViolet;
             label.Size = 9;
             label.HStyle = ETextStyleH.Center;
-            label.VStyle = signal.Direction > 0 ? ETextStyleV.Below : ETextStyleV.Above;
+            label.VStyle = direction > 0 ? ETextStyleV.Below : ETextStyleV.Above;
             m_DisplayDrawings.Add(label);
         }
 
-        private double GetAngle(double valueCurrent, double valueOld,
-                                int barsBack, double tickSize)
-        {
-            double rise = valueCurrent - valueOld;
-            double run = barsBack * tickSize;
-            return Math.Atan2(rise, run) * (180.0 / Math.PI);
-        }
+        // DISPLAY_END
 
         private void ClearDisplayDrawings()
         {
@@ -388,12 +114,63 @@ namespace PowerLanguage.Indicator
                 catch { }
             }
             m_DisplayDrawings.Clear();
+            m_LastSignalBar = 0;
         }
 
         protected override void Destroy()
         {
             ClearDisplayDrawings();
-            ResetVirtualTrade();
         }
     }
+    // ENGINE_BEGIN
+    // Arrays run newest to oldest. All inputs must describe completed bars.
+    internal static class Range24BounceRules
+    {
+        public static int Evaluate(double[] fast, double[] slow, double tickSize,
+                                   double open, double low, double high,
+                                   double close)
+        {
+            if (tickSize <= 0 || fast.Length < 10 || slow.Length < 8) return 0;
+            bool bullishFastSlope = false, bearishFastSlope = false;
+            double slowAverage = 0, separationAverage = 0;
+            double currentFastSlope = 0;
+            for (int back = 0; back < 7; back++)
+            {
+                double fastSlope = Math.Atan2(fast[back] - fast[back + 3],
+                    3 * tickSize) * 180.0 / Math.PI;
+                if (back == 0) currentFastSlope = fastSlope;
+                bullishFastSlope |= fastSlope >= 18;
+                bearishFastSlope |= fastSlope <= -18;
+                if (back < 5)
+                {
+                    slowAverage += Math.Atan2(slow[back] - slow[back + 3],
+                        3 * tickSize) * 180.0 / Math.PI;
+                    separationAverage += Math.Abs(fast[back] - slow[back]) / tickSize;
+                }
+            }
+            slowAverage /= 5;
+            separationAverage /= 5;
+            // Only a current fast slope in the signal direction permits
+            // a smaller average gap; historical strength alone does not.
+            bool strongCurrentFastSlope = fast[0] > slow[0]
+                ? currentFastSlope >= 20 : currentFastSlope <= -20;
+            double minimumSeparation = strongCurrentFastSlope ? 2 : 3;
+            // One minimum price increment of tolerance outside the bar range.
+            if (separationAverage < minimumSeparation || low > slow[0] + tickSize ||
+                high < slow[0] - tickSize)
+                return 0;
+
+            // EMA conditions establish the trend; touch and a matching body
+            // closing on the trend side identify the bounce, with no prior-bar gate.
+            if (fast[0] > slow[0] && bullishFastSlope && slowAverage >= 20 &&
+                close > slow[0] && close > open)
+                return 1;
+            if (fast[0] < slow[0] && bearishFastSlope && slowAverage <= -20 &&
+                close < slow[0] && close < open)
+                return -1;
+            return 0;
+        }
+    }
+    // ENGINE_END
+
 }

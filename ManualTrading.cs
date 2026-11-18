@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
@@ -23,10 +24,8 @@ namespace PowerLanguage.Indicator
         [Input] public int SessionStartMinute { get; set; }
         [Input] public double RoundTripCostDollars { get; set; }
         [Input] public int ProtectiveStopLossTicks { get; set; }
-
-        // Match RangeBarTrading's Shift/pin session-P&L exit rules.
-        private const int SessionProfitTargetTicks = 4;
-        private const int MinimumAutomaticLossTicks = 9;
+        [Input] public int Contracts { get; set; }
+        [Input] public bool TakeOneBarProfitWhenFlat { get; set; }
 
         private sealed class BarValue
         {
@@ -56,13 +55,11 @@ namespace PowerLanguage.Indicator
             public int ExitBar;
             public DateTime ExitTime;
             public double ExitPrice;
-            public IArrowObject Arrow;
-            public ITextObject DailyTotalLabel;
         }
 
         private readonly List<ManualTrade> m_Trades = new List<ManualTrade>();
-        private readonly Dictionary<DateTime, double> m_DailyNetDollars =
-            new Dictionary<DateTime, double>();
+        private TradeDrawer m_Drawer;
+        private bool m_Registered;
         // CalcBar captures every completed bar while the study is calculated.
         // Mouse callbacks must replay these snapshots: FullSymbolData.Current
         // is a calculation cursor and is not a reliable "last completed bar"
@@ -82,15 +79,26 @@ namespace PowerLanguage.Indicator
             SessionStartMinute = 30;
             RoundTripCostDollars = 0;
             ProtectiveStopLossTicks = 0;
+            Contracts = 1;
+            TakeOneBarProfitWhenFlat = true;
+        }
+
+        protected override void Create()
+        {
+            m_Drawer = new TradeDrawer();
         }
 
         protected override void StartCalc()
         {
+            if (!m_Registered)
+            {
+                ChartCustomDraw.Register(m_Drawer);
+                m_Registered = true;
+            }
             // A full recalculation builds a fresh completed-bar timeline.
             // Old click marks cannot safely be replayed against changed data.
             ClearTradeDrawings();
             m_Trades.Clear();
-            m_DailyNetDollars.Clear();
             m_ActiveTrade = null;
             ClearStatus();
             m_CompletedBars.Clear();
@@ -100,8 +108,6 @@ namespace PowerLanguage.Indicator
                 ? 0
                 : (double)Bars.Info.MinMove / Bars.Info.PriceScale;
             m_BigPointValue = Bars.Info.BigPointValue;
-            if (m_TickSize <= 0) m_TickSize = 1;
-            if (m_BigPointValue <= 0) m_BigPointValue = 1;
         }
 
         protected override void CalcBar()
@@ -123,7 +129,7 @@ namespace PowerLanguage.Indicator
             // On a live/forming bar use the last price, so whichever protective
             // level actually trades first wins.  Completed historical bars have
             // only OHLC; their stop/target tie is resolved stop-first below.
-            if (Bars.Status == EBarState.Inside)
+            if (Bars.Status != EBarState.Close)
             {
                 double price = Bars.Close[0];
                 if (StopReached(m_ActiveTrade, price))
@@ -131,7 +137,7 @@ namespace PowerLanguage.Indicator
                         StopFill(m_ActiveTrade, price), "protective stop");
                 else if (TargetReached(m_ActiveTrade, price))
                     CloseTrade(m_ActiveTrade, currentBar, Bars.Time[0],
-                        m_ActiveTrade.TargetPrice, "four-tick target");
+                        m_ActiveTrade.TargetPrice, "one-range target");
                 return;
             }
 
@@ -164,9 +170,24 @@ namespace PowerLanguage.Indicator
             bool down = IsHeld(arg.keys, Keys.Down);
             if (up == down) return;
 
-            if (RoundTripCostDollars < 0)
+            if (RoundTripCostDollars < 0 || Double.IsNaN(RoundTripCostDollars) || Double.IsInfinity(RoundTripCostDollars))
             {
                 ShowStatus(arg.point, "CHECK COST INPUT");
+                return;
+            }
+            if (Contracts <= 0)
+            {
+                ShowStatus(arg.point, "CONTRACTS MUST BE POSITIVE");
+                return;
+            }
+            if (m_TickSize <= 0 || Double.IsNaN(m_TickSize) || Double.IsInfinity(m_TickSize))
+            {
+                ShowStatus(arg.point, "INVALID TICK SIZE");
+                return;
+            }
+            if (arg.data_number != ExecInfo.BaseDataNumber)
+            {
+                ShowStatus(arg.point, "CLICK THE CHART PRICE SERIES");
                 return;
             }
 
@@ -217,7 +238,7 @@ namespace PowerLanguage.Indicator
             }
 
             int direction = up ? 1 : -1;
-            double dailyNet = GetDailyNet(sessionDate);
+            double dailyNet = GetDailyNetAtEntry(bar);
             ManualTrade trade = new ManualTrade();
             trade.EntryBar = bar.Number;
             trade.EntryTime = bar.Time;
@@ -227,7 +248,6 @@ namespace PowerLanguage.Indicator
             trade.EntryHigh = bar.High;
             trade.EntryLow = bar.Low;
             trade.RangeTicks = rangeTicks;
-            int stopTicks = GetProtectiveStopLossTicks(rangeTicks);
             ConfigureTradeExits(trade, dailyNet);
             trade.LastClosedBarProcessed = bar.Number;
 
@@ -263,35 +283,38 @@ namespace PowerLanguage.Indicator
                     ShowStatus(arg.point, "OVERLAPS A LATER TRADE");
                     return;
                 }
+                // Exit-day accounting also makes a previous-session trade
+                // relevant if it exits in a day already marked later on. Do
+                // not change those entries' latched mode or realized fills.
+                if (GetSessionDate(trade.ExitTime) == later.SessionDate)
+                {
+                    ShowStatus(arg.point, "CLICK THIS DAY IN BAR ORDER");
+                    return;
+                }
             }
 
             m_Trades.Add(trade);
-            DrawEntryArrow(trade);
             if (trade.IsClosed)
                 TallyAndLabel(trade);
             else
             {
                 m_ActiveTrade = trade;
-                // If the click was on an older completed bar, the current
-                // forming bar may already have traded through a level before
-                // this mouse event.  Resolve its known high/low conservatively.
-                if (Bars.Status == EBarState.Inside &&
-                    Bars.FullSymbolData.Current - 1 > trade.EntryBar)
-                {
-                    BarValue partial = ReadCurrentBar(Bars.FullSymbolData.Current - 1);
-                    ProcessPartialBar(trade, partial);
-                }
+                if (Bars.Status != EBarState.Close && Bars.FullSymbolData.Current - 1 > trade.EntryBar)
+                    ProcessPartialBar(trade, ReadCurrentBar(Bars.FullSymbolData.Current - 1));
+                PublishDrawings();
             }
             ClearStatus();
 
             Output.WriteLine(string.Format(
                 "Manual Trading: {0} @ {1:F2} on {2:yyyy-MM-dd HH:mm:ss.fff}; " +
-                "daily net at entry {3:C2}; {4}; replayed through bar {5}; {6}",
+                "daily net at entry {3:C2}; {4}; replayed through bar {5}; {6}; " +
+                "range={7} ticks; stop distance={8} ticks; contracts={9}",
                 direction > 0 ? "LONG" : "SHORT", bar.Close, bar.Time,
                 dailyNet, trade.UseProfitTarget ?
-                string.Format("+{0}/-{1} ticks", SessionProfitTargetTicks, stopTicks) :
-                string.Format("profitable opposing close/-{0} ticks", stopTicks), trade.LastClosedBarProcessed,
-                trade.IsClosed ? "closed and tallied" : "still open"));
+                string.Format("+{0} tick one-range target; stop {1:F2}", trade.RangeTicks, trade.StopPrice) :
+                string.Format("profitable opposing close less 2 ticks; stop {0:F2}", trade.StopPrice), trade.LastClosedBarProcessed,
+                trade.IsClosed ? "closed and tallied" : "still open", trade.RangeTicks,
+                Math.Abs(trade.EntryPrice - trade.StopPrice) / m_TickSize, Contracts));
         }
 
         // Use the most common positive high-low range in the last 20
@@ -331,17 +354,16 @@ namespace PowerLanguage.Indicator
 
         private void ConfigureTradeExits(ManualTrade trade, double dailyNet)
         {
-            trade.UseProfitTarget = dailyNet >= 0;
+            // Optional early target only for a flat realized day. Otherwise
+            // use the existing profitable opposite-color close rule.
+            trade.UseProfitTarget = TakeOneBarProfitWhenFlat && Math.Abs(dailyNet) < .005;
             trade.TargetPrice = trade.EntryPrice +
-                trade.Direction * SessionProfitTargetTicks * m_TickSize;
-            trade.StopPrice = trade.EntryPrice -
-                trade.Direction * GetProtectiveStopLossTicks(trade.RangeTicks) * m_TickSize;
-        }
-
-        private int GetProtectiveStopLossTicks(int rangeTicks)
-        {
-            return Math.Max(Math.Max(MinimumAutomaticLossTicks, (2 * rangeTicks) + 1),
-                            ProtectiveStopLossTicks);
+                trade.Direction * trade.RangeTicks * m_TickSize;
+            // A losing trade gets two complete chart ranges plus one tick of
+            // room, measured from the entry price, independently of its tail.
+            // Retain the optional input as a widening override only.
+            double stopTicks = Math.Max(2.0 * trade.RangeTicks + 1, ProtectiveStopLossTicks);
+            trade.StopPrice = trade.EntryPrice - trade.Direction * stopTicks * m_TickSize;
         }
 
         private static bool IsOpposingColorClose(int currentPosition,
@@ -350,6 +372,13 @@ namespace PowerLanguage.Indicator
         {
             return barClosed && (currentPosition > 0 ? close < open
                                : currentPosition < 0 && close > open);
+        }
+
+        private static bool IsProfitableOpposingColorClose(int direction, bool barClosed,
+                                                           double open, double close,
+                                                           double entryPrice, double tickSize) {
+            return direction * (close - entryPrice) > tickSize * 1e-6 &&
+                   IsOpposingColorClose(direction, barClosed, open, close);
         }
 
         private void ProcessCompletedBar(ManualTrade trade, BarValue bar)
@@ -376,17 +405,17 @@ namespace PowerLanguage.Indicator
             if (trade.UseProfitTarget && TargetTouched(trade, bar))
             {
                 CloseTrade(trade, bar.Number, bar.Time,
-                    trade.TargetPrice, "four-tick target");
+                    trade.TargetPrice, "one-range target");
                 return;
             }
-            // Recovery changes profit-taking only. A reversal while losing or
-            // at break-even must not replace the protective stop with a loss.
-            double tradeProfit = trade.Direction * (bar.Close - trade.EntryPrice);
-            if (!trade.UseProfitTarget && tradeProfit > m_TickSize * 1e-6 &&
-                IsOpposingColorClose(trade.Direction, true, bar.Open, bar.Close))
+            // Qualify on the close before applying slippage, as in Renko.
+            // A marginally profitable close can become a losing assumed fill.
+            if (!trade.UseProfitTarget &&
+                IsProfitableOpposingColorClose(trade.Direction, true, bar.Open, bar.Close,
+                                               trade.EntryPrice, m_TickSize))
             {
                 CloseTrade(trade, bar.Number, bar.Time,
-                    bar.Close, "opposing-color close");
+                    bar.Close - trade.Direction * 2 * m_TickSize, "opposing-color close (2-tick adverse slippage)");
             }
         }
 
@@ -401,7 +430,7 @@ namespace PowerLanguage.Indicator
                     trade.StopPrice, "protective stop");
             else if (trade.UseProfitTarget && TargetTouched(trade, bar))
                 CloseTrade(trade, bar.Number, bar.Time,
-                    trade.TargetPrice, "four-tick target");
+                    trade.TargetPrice, "one-range target");
         }
 
         private bool StopReached(ManualTrade trade, double price)
@@ -454,50 +483,64 @@ namespace PowerLanguage.Indicator
                 reason, price, time));
         }
 
-        private void TallyAndLabel(ManualTrade trade)
+        private void PublishDrawings()
         {
-            double grossDollars = trade.Direction *
-                (trade.ExitPrice - trade.EntryPrice) * m_BigPointValue;
-            double netDollars = grossDollars - RoundTripCostDollars;
-            double total = Math.Round(GetDailyNet(trade.SessionDate) + netDollars,
-                2, MidpointRounding.AwayFromZero);
-            m_DailyNetDollars[trade.SessionDate] = total;
-
-            double labelPrice = trade.Direction > 0
-                ? trade.EntryLow - 6 * m_TickSize
-                : trade.EntryHigh + 6 * m_TickSize;
-            string label = total > 0 ? "+$" + total.ToString("F2", CultureInfo.InvariantCulture)
-                : total < 0 ? "-$" + Math.Abs(total).ToString("F2", CultureInfo.InvariantCulture)
-                : "$0.00";
-            ITextObject text = DrwText.Create(
-                new ChartPoint(trade.EntryTime, labelPrice), label);
-            if (text != null)
-            {
-                text.Color = total >= 0 ? Color.DarkGreen : Color.DarkRed;
-                text.Size = 10;
-                text.HStyle = ETextStyleH.Center;
-                text.VStyle = trade.Direction > 0
-                    ? ETextStyleV.Below : ETextStyleV.Above;
-                trade.DailyTotalLabel = text;
-            }
-
-            Output.WriteLine(string.Format(
-                "Manual Trading: trade net {0:C2}; {1:yyyy-MM-dd} " +
-                "cumulative {2:C2}", netDollars, trade.SessionDate, total));
+            m_Drawer.Publish(BuildTradeMarks());
+            if (m_Registered) ChartCustomDraw.ReDraw();
         }
 
-        private void DrawEntryArrow(ManualTrade trade)
+        private double TradeDollars(ManualTrade trade)
         {
-            double arrowPrice = trade.Direction > 0
-                ? trade.EntryLow - 2 * m_TickSize
-                : trade.EntryHigh + 2 * m_TickSize;
-            IArrowObject arrow = DrwArrow.Create(
-                new ChartPoint(trade.EntryTime, arrowPrice),
-                trade.Direction < 0);
-            if (arrow == null) return;
-            arrow.Color = trade.Direction > 0 ? Color.Blue : Color.Red;
-            arrow.Size = 5;
-            trade.Arrow = arrow;
+            if (!trade.IsClosed || m_BigPointValue <= 0 || Double.IsNaN(m_BigPointValue) ||
+                Double.IsInfinity(m_BigPointValue) || Contracts <= 0) return Double.NaN;
+            return Math.Round(trade.Direction * (trade.ExitPrice - trade.EntryPrice) *
+                m_BigPointValue * Contracts - RoundTripCostDollars, 2, MidpointRounding.AwayFromZero);
+        }
+
+        private TradeMark[] BuildTradeMarks()
+        {
+            // Labels use realized exit order and exit-day accounting, matching
+            // RenkoManualTrading. Open positions contribute no realized P&L.
+            var trades = new List<ManualTrade>(m_Trades);
+            trades.Sort(delegate(ManualTrade first, ManualTrade second) {
+                int firstExit = first.IsClosed ? first.ExitBar : Int32.MaxValue;
+                int secondExit = second.IsClosed ? second.ExitBar : Int32.MaxValue;
+                int order = firstExit.CompareTo(secondExit);
+                return order != 0 ? order : first.EntryBar.CompareTo(second.EntryBar);
+            });
+            var marks = new List<TradeMark>();
+            var dailyTotals = new Dictionary<DateTime, double>();
+            foreach (ManualTrade trade in trades) {
+                double dollars = TradeDollars(trade);
+                double total = 0;
+                if (trade.IsClosed) {
+                    DateTime day = GetSessionDate(trade.ExitTime);
+                    dailyTotals.TryGetValue(day, out total);
+                    total = Math.Round(total + dollars, 2, MidpointRounding.AwayFromZero);
+                    dailyTotals[day] = total;
+                }
+                marks.Add(new TradeMark { EntryBar = trade.EntryBar, ExitBar = trade.ExitBar,
+                    EntryPrice = trade.EntryPrice, ExitPrice = trade.ExitPrice,
+                    StopPrice = trade.StopPrice, Direction = trade.Direction, Closed = trade.IsClosed,
+                    Dollars = dollars, TotalDollars = total });
+            }
+            return marks.ToArray();
+        }
+
+        private static string DollarText(double value)
+        {
+            if (Double.IsNaN(value) || Double.IsInfinity(value)) return "N/A";
+            return (value < 0 ? "-$" : value > 0 ? "+$" : "$") +
+                Math.Abs(value).ToString("F2", CultureInfo.InvariantCulture);
+        }
+
+        private void TallyAndLabel(ManualTrade trade)
+        {
+            PublishDrawings();
+            DateTime day = GetSessionDate(trade.ExitTime);
+            Output.WriteLine(string.Format(
+                "Manual Trading: trade net {0:C2}; {1:yyyy-MM-dd} " +
+                "cumulative {2:C2}", TradeDollars(trade), day, GetDailyNet(day)));
         }
 
         private DateTime GetSessionDate(DateTime time)
@@ -510,9 +553,20 @@ namespace PowerLanguage.Indicator
 
         private double GetDailyNet(DateTime sessionDate)
         {
-            double value;
-            return m_DailyNetDollars.TryGetValue(sessionDate, out value)
-                ? value : 0;
+            double total = 0;
+            foreach (ManualTrade trade in m_Trades)
+                if (trade.IsClosed && GetSessionDate(trade.ExitTime) == sessionDate) total += TradeDollars(trade);
+            return Math.Round(total, 2, MidpointRounding.AwayFromZero);
+        }
+
+        private double GetDailyNetAtEntry(BarValue entry)
+        {
+            double total = 0;
+            DateTime day = GetSessionDate(entry.Time);
+            foreach (ManualTrade trade in m_Trades)
+                if (trade.IsClosed && trade.ExitBar <= entry.Number && GetSessionDate(trade.ExitTime) == day)
+                    total += TradeDollars(trade);
+            return Math.Round(total, 2, MidpointRounding.AwayFromZero);
         }
 
         private bool IsHeld(Keys eventKeys, Keys key)
@@ -600,20 +654,129 @@ namespace PowerLanguage.Indicator
         {
             ClearTradeDrawings();
             ClearStatus();
+            if (m_Registered) { ChartCustomDraw.Unregister(m_Drawer); m_Registered = false; }
         }
 
         private void ClearTradeDrawings()
         {
-            foreach (ManualTrade trade in m_Trades)
+            if (m_Drawer != null) m_Drawer.Publish(new TradeMark[0]);
+            if (m_Registered) ChartCustomDraw.ReDraw();
+        }
+
+        private sealed class TradeMark
+        {
+            public int EntryBar, ExitBar, Direction;
+            public double EntryPrice, ExitPrice, StopPrice, Dollars, TotalDollars;
+            public bool Closed;
+        }
+
+        private sealed class TradeDrawer : IChartCustomDrawer
+        {
+            private readonly object m_Lock = new object();
+            private TradeMark[] m_Marks = new TradeMark[0];
+            public void Publish(TradeMark[] marks) { lock (m_Lock) m_Marks = marks; }
+
+            public void Draw(DrawContext context, EDrawPhases phase)
             {
-                try { if (trade.Arrow != null) trade.Arrow.Delete(); }
-                catch { }
-                try
-                {
-                    if (trade.DailyTotalLabel != null)
-                        trade.DailyTotalLabel.Delete();
+                if (phase != EDrawPhases.Final || context.graphics == null) return;
+                TradeMark[] marks;
+                lock (m_Lock) marks = m_Marks;
+                Graphics graphics = context.graphics;
+                GraphicsState state = graphics.Save();
+                try {
+                    graphics.SetClip(context.DrawRect, CombineMode.Intersect);
+                    graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                    var labelOffsets = new Dictionary<string, float>();
+                    foreach (TradeMark mark in marks) {
+                        PointF entry;
+                        if (!TryPoint(context, mark.EntryBar, mark.EntryPrice, true, out entry)) continue;
+                        if (mark.Closed) {
+                            PointF exit;
+                            if (TryPoint(context, mark.ExitBar, mark.ExitPrice, false, out exit)) {
+                                Color color = mark.Direction * (mark.ExitPrice - mark.EntryPrice) >= 0 ? Color.Green : Color.Red;
+                                using (var pen = new Pen(color, 1.5f)) {
+                                    pen.DashStyle = DashStyle.Dash;
+                                    graphics.DrawLine(pen, entry, exit);
+                                }
+                                DrawArrow(graphics, exit, false);
+                                string key = mark.ExitBar + ":" + mark.Direction;
+                                float offset;
+                                labelOffsets.TryGetValue(key, out offset);
+                                labelOffsets[key] = offset + DrawProfitLabel(context, mark, offset);
+                            }
+                        } else {
+                            PointF stop;
+                            if (TryPoint(context, mark.EntryBar, mark.StopPrice, true, out stop)) {
+                                using (var pen = new Pen(Color.Red, 1)) {
+                                    pen.DashStyle = DashStyle.Dash;
+                                    graphics.DrawLine(pen, stop, new PointF(context.DrawRect.Right, stop.Y));
+                                }
+                            }
+                        }
+                        DrawArrow(graphics, entry, true);
+                    }
+                } finally { graphics.Restore(state); }
+            }
+
+            private static float DrawProfitLabel(DrawContext context, TradeMark mark, float offset)
+            {
+                Bar[] bars;
+                uint index = (uint)mark.ExitBar;
+                context.Environment.Bars.Get(index, index + 1, out bars);
+                if (bars == null || bars.Length == 0) return 0;
+                // Shorts label below the exit low; longs label above the exit high.
+                double extreme = mark.Direction < 0 ? bars[0].Low : bars[0].High;
+                float y = context.Environment.ChartPoint2Point(new ChartPoint(bars[0].Time, extreme)).Y;
+                float x = context.Environment.BarIndex2PointX(index);
+                string text = "Trade " + DollarText(mark.Dollars) + "\nTotal " + DollarText(mark.TotalDollars);
+                using (var font = new Font("Arial", 10, FontStyle.Bold))
+                using (var brush = new SolidBrush(Color.Black)) {
+                    SizeF size = context.graphics.MeasureString(text, font);
+                    y = mark.Direction < 0 ? y + 8 + offset : y - size.Height - 8 - offset;
+                    context.graphics.DrawString(text, font, brush, x - size.Width / 2, y);
+                    return size.Height + 4;
                 }
-                catch { }
+            }
+
+            private static bool TryPoint(DrawContext context, int number, double price, bool entry, out PointF point)
+            {
+                point = PointF.Empty;
+                uint count = context.Environment.Bars.Count;
+                if (number < 0 || (uint)number >= count) return false;
+                uint index = (uint)number;
+                Bar[] bars;
+                context.Environment.Bars.Get(index, index + 1, out bars);
+                if (bars == null || bars.Length == 0) return false;
+                float center = context.Environment.BarIndex2PointX(index);
+                float spacing = index + 1 < count
+                    ? Math.Abs(context.Environment.BarIndex2PointX(index + 1) - center)
+                    : index > 0 ? Math.Abs(center - context.Environment.BarIndex2PointX(index - 1)) : 8;
+                if (spacing <= 0) spacing = 8;
+                // Resolve X directly from the chart index; a timestamp lookup
+                // can move a Renko marker onto a neighboring brick.
+                float y = context.Environment.ChartPoint2Point(new ChartPoint(bars[0].Time, price)).Y;
+                point = ArrowTip(center, spacing, y, entry);
+                return !Single.IsNaN(point.X) && !Single.IsInfinity(point.X) &&
+                       !Single.IsNaN(point.Y) && !Single.IsInfinity(point.Y);
+            }
+
+            private static PointF ArrowTip(float center, float spacing, float y, bool entry)
+            {
+                float edge = Math.Max(1, (float)Math.Round(spacing * .7f)) / 2;
+                return new PointF(center + (entry ? -edge : edge), y);
+            }
+
+            private static void DrawArrow(Graphics graphics, PointF tip, bool entry)
+            {
+                // Match RangeBarTradeHistory: white horizontal entry points
+                // right at the left candle edge; exit points left at the right.
+                float direction = entry ? 1 : -1;
+                float baseX = tip.X - direction * 10;
+                using (var brush = new SolidBrush(Color.White)) {
+                    graphics.FillPolygon(brush, new[] { tip,
+                        new PointF(baseX, tip.Y - 5), new PointF(baseX, tip.Y + 5) });
+                    graphics.FillRectangle(brush, Math.Min(baseX, baseX - direction * 6), tip.Y - 1, 6, 2);
+                }
             }
         }
     }

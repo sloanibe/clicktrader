@@ -12,6 +12,7 @@ namespace PowerLanguage.Indicator
 {
     // Standalone read-only diagnostic companion for the range-bar strategies.
     // Alt+D + left-click a bar to see every relevant PB/EMA gate for that bar.
+    // Alt+A + left-click exports all captured chart bars when no selection is in progress.
     [SameAsSymbol(true)]
     [RecoverDrawings(false)]
     [MouseEvents(true)]
@@ -65,6 +66,7 @@ namespace PowerLanguage.Indicator
         private XAverage m_FastEMA;
         private XAverage m_SlowEMA;
         private XAverage m_TrendEMA;
+        private readonly Selective824WilderRsi m_SelectiveRsi = new Selective824WilderRsi();
         // Range bars can legitimately share an exchange timestamp.  Bar number
         // is the unique identity; using the timestamp as a dictionary key
         // silently discarded one of those bars and made a selected range omit
@@ -92,6 +94,17 @@ namespace PowerLanguage.Indicator
         [Input] public double OutcomeTargetTicks { get; set; }
         [Input] public double OutcomeStopTicks { get; set; }
 
+        // Match these inputs to RangeBarEMA824SelectiveBounce on the chart.
+        // This standalone diagnostic recomputes the same completed-bar rules.
+        [Input] public int Selective824StartTime { get; set; }
+        [Input] public int Selective824EndTime { get; set; }
+        [Input] public double Selective824Minimum8SeparationTicks { get; set; }
+        [Input] public double Selective824Minimum24SlopeDegrees { get; set; }
+        [Input] public double Selective824MinimumCurrent8SlopeDegrees { get; set; }
+        [Input] public bool Selective824Use8RsiFilter { get; set; }
+        [Input] public int Selective824RsiLength { get; set; }
+        [Input] public double Selective824Minimum8DirectionalRsi { get; set; }
+
         private class DiagnosticSnapshot
         {
             public int BarNumber;
@@ -109,6 +122,8 @@ namespace PowerLanguage.Indicator
             public bool BullishOrder, BearishOrder;
             public bool CompactShortPB, CompactLongPB, GeneralPB;
             public bool Ema8Bounce, Ema24Bounce, Ema50Bounce;
+            public int Selective824Signal;
+            public double Selective824Rsi;
             public string GeneralPBDetail;
             public string Report;
         }
@@ -119,6 +134,14 @@ namespace PowerLanguage.Indicator
             OutcomeHorizonBars = 12;
             OutcomeTargetTicks = 5.0;
             OutcomeStopTicks = 10.0;
+            Selective824StartTime = 645;
+            Selective824EndTime = 1400;
+            Selective824Minimum8SeparationTicks = 11.0;
+            Selective824Minimum24SlopeDegrees = 30.0;
+            Selective824MinimumCurrent8SlopeDegrees = 40.0;
+            Selective824Use8RsiFilter = true;
+            Selective824RsiLength = 28;
+            Selective824Minimum8DirectionalRsi = 60.0;
         }
 
         protected override void Create()
@@ -130,6 +153,8 @@ namespace PowerLanguage.Indicator
 
         protected override void StartCalc()
         {
+            ValidateSelective824Settings();
+            m_SelectiveRsi.Reset(Selective824RsiLength);
             m_SnapshotsByBar.Clear();
             m_FirstSelectionTime = DateTime.MinValue;
             m_SecondSelectionTime = DateTime.MinValue;
@@ -151,19 +176,40 @@ namespace PowerLanguage.Indicator
             // The visual bounce indicators decide only when a range bar has
             // completed. Recording forming-bar values here could associate a
             // later click with a partial state that never produced a signal.
-            if (Bars.Status != EBarState.Close ||
-                Bars.CurrentBar < SlopeBars + SlopeLookbackBars) return;
+            if (Bars.Status != EBarState.Close) return;
+            m_SelectiveRsi.Update(Bars.CurrentBar, Bars.Close[0]);
+            if (Bars.CurrentBar < SlopeBars + SlopeLookbackBars) return;
             double tickSize = (double)Bars.Info.MinMove / Bars.Info.PriceScale;
             if (tickSize <= 0) tickSize = 0.25;
-            string report = BuildReport(tickSize);
-            m_SnapshotsByBar[Bars.CurrentBar] = BuildSnapshot(tickSize, report);
+            int selectiveSignal = EvaluateSelective824(tickSize);
+            string report = BuildReport(tickSize, selectiveSignal);
+            m_SnapshotsByBar[Bars.CurrentBar] = BuildSnapshot(tickSize, report, selectiveSignal);
         }
 
         protected override void OnMouseEvent(MouseClickArgs arg)
         {
-            if (arg.buttons != MouseButtons.Left || !IsAltHeld(arg.keys) ||
-                !IsDHeld(arg.keys))
+            if (arg.buttons != MouseButtons.Left || !IsAltHeld(arg.keys))
                 return;
+
+            if (IsAHeld(arg.keys))
+            {
+                if (m_FirstSelectionTime != DateTime.MinValue)
+                {
+                    ShowDiagnosticWindow("A range selection is in progress. Alt+D-left-click " +
+                        "the last bar to export that range before exporting the full chart.",
+                        "Range Bar Diagnostic");
+                    return;
+                }
+                ClearFirstSelectionNotice();
+                ClearCompletionNotice();
+                ClearActiveRange();
+                string exportPath;
+                string report = BuildRangeReport(DateTime.MinValue, DateTime.MaxValue,
+                    true, out exportPath);
+                ShowDiagnosticWindow(report, "Range Bar Diagnostic: Full Chart");
+                return;
+            }
+            if (!IsDHeld(arg.keys)) return;
 
             DiagnosticSnapshot snapshot = FindSnapshotAt(arg.point.Time, arg.point.Price);
             if (snapshot == null)
@@ -228,6 +274,13 @@ namespace PowerLanguage.Indicator
             return closest;
         }
 
+        private bool IsAHeld(Keys eventKeys)
+        {
+            if ((eventKeys & Keys.KeyCode) == Keys.A) return true;
+            try { return (GetAsyncKeyState((int)Keys.A) & 0x8000) != 0; }
+            catch { return false; }
+        }
+
         private bool IsDHeld(Keys eventKeys)
         {
             if ((eventKeys & Keys.KeyCode) == Keys.D) return true;
@@ -242,7 +295,69 @@ namespace PowerLanguage.Indicator
             catch { return false; }
         }
 
-        private string BuildReport(double tickSize)
+        private void ValidateSelective824Settings()
+        {
+            Selective824Rules.ValidateConfirmations(Selective824MinimumCurrent8SlopeDegrees,
+                Selective824RsiLength, Selective824Minimum8DirectionalRsi);
+            if (!Selective824Rules.ValidTime(Selective824StartTime) ||
+                !Selective824Rules.ValidTime(Selective824EndTime) || Selective824StartTime >= Selective824EndTime)
+                throw new ArgumentException("Selective824 times must be HHmm, with start before end on the same day.");
+            if (Double.IsNaN(Selective824Minimum8SeparationTicks) || Double.IsInfinity(Selective824Minimum8SeparationTicks) ||
+                Selective824Minimum8SeparationTicks < 4)
+                throw new ArgumentException("Selective824Minimum8SeparationTicks must be at least four ticks.");
+            if (Double.IsNaN(Selective824Minimum24SlopeDegrees) || Double.IsInfinity(Selective824Minimum24SlopeDegrees) ||
+                Selective824Minimum24SlopeDegrees < 0 || Selective824Minimum24SlopeDegrees >= 90)
+                throw new ArgumentException("Selective824Minimum24SlopeDegrees must be in [0, 90).");
+        }
+
+        private int EvaluateSelective824(double tickSize)
+        {
+            if (Bars.Status != EBarState.Close) return 0;
+            m_SelectiveRsi.Update(Bars.CurrentBar, Bars.Close[0]);
+            if (Bars.CurrentBar < 10) return 0;
+            double[] fast = new double[10], slow = new double[10];
+            for (int back = 0; back < 10; back++)
+            {
+                fast[back] = m_FastEMA[back];
+                slow[back] = m_SlowEMA[back];
+            }
+            int signal = Selective824Rules.Evaluate(fast, slow, tickSize,
+                Bars.Open[0], Bars.Low[0], Bars.High[0], Bars.Close[0],
+                Bars.Low[1], Bars.Low[2], Bars.High[1], Bars.High[2], Bars.Time[0],
+                Selective824StartTime, Selective824EndTime,
+                Selective824Minimum8SeparationTicks, Selective824Minimum24SlopeDegrees);
+            return Selective824Rules.ApplyConfirmations(signal, fast, tickSize, m_SelectiveRsi.Value,
+                Selective824MinimumCurrent8SlopeDegrees, Selective824Use8RsiFilter, Selective824Minimum8DirectionalRsi);
+        }
+
+        private static string Selective824Sources(int signal)
+        {
+            int sources = Math.Abs(signal);
+            return sources == 1 ? "8" : sources == 2 ? "24" : sources == 3 ? "8+24" : "NONE";
+        }
+
+        private void AppendSelective824Report(StringBuilder text, int signal)
+        {
+            text.AppendLine("RANGEBAR-8-24 EMA SELECTIVE BOUNCE");
+            text.AppendFormat(CultureInfo.InvariantCulture,
+                "Chart-time window {0:0000}-{1:0000} (end exclusive); current 8/24 gap >= {2:F2}t for EMA8; " +
+                "current three-bar EMA24 slope >= {3:F2} degrees in trade direction, with baseline gates retained.\n",
+                Selective824StartTime, Selective824EndTime,
+                Selective824Minimum8SeparationTicks, Selective824Minimum24SlopeDegrees);
+            text.AppendFormat(CultureInfo.InvariantCulture,
+                "Current three-bar EMA8 slope >= {0:F2} degrees for BOTH sources; EMA8 RSI filter {1}, " +
+                "Wilder length {2}, directional RSI >= {3:F2} (long >= {3:F2}, short <= {4:F2}).\n",
+                Selective824MinimumCurrent8SlopeDegrees, Selective824Use8RsiFilter ? "ON" : "OFF",
+                Selective824RsiLength, Selective824Minimum8DirectionalRsi, 100 - Selective824Minimum8DirectionalRsi);
+            text.AppendLine("Current Wilder RSI: " + (Double.IsNaN(m_SelectiveRsi.Value) ? "WARMING UP" :
+                m_SelectiveRsi.Value.ToString("F4", CultureInfo.InvariantCulture)));
+            text.AppendFormat("Selective 8: [{0}] | Selective 24: [{1}] | Direction: {2} | Sources: {3} | Signal: {4}\n",
+                Pass((Math.Abs(signal) & 1) != 0), Pass((Math.Abs(signal) & 2) != 0),
+                DirectionName(Math.Sign(signal)), Selective824Sources(signal), signal);
+            text.AppendLine("Recomputed from the chart's completed bars using matching indicator inputs; no daily signal limit.");
+        }
+
+        private string BuildReport(double tickSize, int selectiveSignal)
         {
             StringBuilder text = new StringBuilder();
             int direction = GetUnarmedPBDisplayDirection(tickSize);
@@ -265,6 +380,8 @@ namespace PowerLanguage.Indicator
                 "{2:F1}° / {3:F1}°\n\n", separation, fastSlope, slowSlope,
                 trendSlope);
 
+            AppendSelective824Report(text, selectiveSignal);
+            text.AppendLine();
             AppendPBReport(text, direction, separation, fastSlope, tickSize);
             text.AppendLine();
             AppendEma8Report(text, emaDirection, separation, tickSize);
@@ -283,7 +400,7 @@ namespace PowerLanguage.Indicator
             return text.ToString();
         }
 
-        private DiagnosticSnapshot BuildSnapshot(double tickSize, string report)
+        private DiagnosticSnapshot BuildSnapshot(double tickSize, string report, int selectiveSignal)
         {
             DiagnosticSnapshot result = new DiagnosticSnapshot();
             result.BarNumber = Bars.CurrentBar;
@@ -322,6 +439,8 @@ namespace PowerLanguage.Indicator
             result.CrossesEma24 = result.Low <= result.SlowEma && result.High >= result.SlowEma;
             result.CrossesEma50 = result.Low <= result.TrendEma && result.High >= result.TrendEma;
             result.Report = report;
+            result.Selective824Signal = selectiveSignal;
+            result.Selective824Rsi = m_SelectiveRsi.Value;
 
             int tail, body;
             result.CompactShortPB = IsCompactPBContinuationValid(-1, tickSize);
@@ -373,10 +492,8 @@ namespace PowerLanguage.Indicator
             double rawPenetration = emaDirection > 0 ? (result.FastEma - Bars.Low[0]) / tickSize :
                                     emaDirection < 0 ? (Bars.High[0] - result.FastEma) / tickSize : 0;
             double penetration = Math.Round(rawPenetration * 2.0) / 2.0;
-            bool twoBarPullback = HasTwoBarCounterTrendEma8Pullback(emaDirection);
             bool shallowTouch = crossesFast && rawPenetration >= 0 &&
-                                rawPenetration < Ema8MinimumPenetrationTicks &&
-                                twoBarPullback;
+                                rawPenetration < Ema8MinimumPenetrationTicks;
             bool fastSlope = emaDirection > 0 ? bestFast >= Ema8MinimumFastSlopeDegrees :
                              emaDirection < 0 && bestFast <= -Ema8MinimumFastSlopeDegrees;
             bool slowSlope = emaDirection > 0 ? bestSlow >= Ema8MinimumSlowSlopeDegrees :
@@ -390,8 +507,7 @@ namespace PowerLanguage.Indicator
                 crossesFast &&
                 ((penetration >= Ema8MinimumPenetrationTicks &&
                   penetration <= Ema8MaximumPenetrationTicks) || shallowTouch) &&
-                twoBarPullback &&
-                HasRequiredEmaFanOrStrong8To50Separation(emaDirection, tickSize) &&
+                HasRequiredEma8OrderAndGap(emaDirection, tickSize) &&
                 closeFastSide && color &&
                 GetLocalDisplacement(emaDirection, tickSize) >= 1.0;
 
@@ -420,6 +536,12 @@ namespace PowerLanguage.Indicator
         private string BuildRangeReport(DateTime firstTime, DateTime secondTime,
                                         out string exportPath)
         {
+            return BuildRangeReport(firstTime, secondTime, false, out exportPath);
+        }
+
+        private string BuildRangeReport(DateTime firstTime, DateTime secondTime,
+                                        bool fullChart, out string exportPath)
+        {
             DateTime start = firstTime <= secondTime ? firstTime : secondTime;
             DateTime end = firstTime <= secondTime ? secondTime : firstTime;
             List<DiagnosticSnapshot> snapshots = new List<DiagnosticSnapshot>();
@@ -433,20 +555,32 @@ namespace PowerLanguage.Indicator
                 return byTime != 0 ? byTime : left.BarNumber.CompareTo(right.BarNumber);
             });
 
+            if (fullChart && snapshots.Count > 0)
+            {
+                start = snapshots[0].Time;
+                end = snapshots[snapshots.Count - 1].Time;
+            }
+
             StringBuilder text = new StringBuilder();
-            text.AppendLine("RANGE BAR DIAGNOSTIC: SELECTED RANGE");
+            text.AppendLine(fullChart ? "RANGE BAR DIAGNOSTIC: FULL CHART" :
+                "RANGE BAR DIAGNOSTIC: SELECTED RANGE");
+            if (fullChart)
+                text.AppendLine("Includes all captured completed bars loaded on this chart, " +
+                    "including off-screen bars. Initial warm-up and forming bars are excluded.");
             text.AppendFormat("Start: {0} | End: {1} | Bars: {2}\n\n",
                 start.ToString("yyyy-MM-dd HH:mm:ss.fff"), end.ToString("yyyy-MM-dd HH:mm:ss.fff"),
                 snapshots.Count);
             if (snapshots.Count == 0)
             {
                 exportPath = "";
-                text.AppendLine("No completed diagnostic bars were found in this selection.");
+                text.AppendLine("No completed diagnostic bars were found " +
+                    (fullChart ? "on this chart." : "in this selection."));
                 return text.ToString();
             }
 
             int bullish = 0, bearish = 0, compactShort = 0, compactLong = 0;
             int generalPB = 0, ema8 = 0, ema24 = 0, ema50 = 0;
+            int selectiveTotal = 0, selective8 = 0, selective24 = 0, selectiveLong = 0, selectiveShort = 0;
             foreach (DiagnosticSnapshot snapshot in snapshots)
             {
                 if (snapshot.BullishOrder) bullish++;
@@ -457,6 +591,11 @@ namespace PowerLanguage.Indicator
                 if (snapshot.Ema8Bounce) ema8++;
                 if (snapshot.Ema24Bounce) ema24++;
                 if (snapshot.Ema50Bounce) ema50++;
+                if (snapshot.Selective824Signal != 0) selectiveTotal++;
+                if ((Math.Abs(snapshot.Selective824Signal) & 1) != 0) selective8++;
+                if ((Math.Abs(snapshot.Selective824Signal) & 2) != 0) selective24++;
+                if (snapshot.Selective824Signal > 0) selectiveLong++;
+                if (snapshot.Selective824Signal < 0) selectiveShort++;
             }
             text.AppendLine("EMA PROFILE SUMMARY");
             text.AppendFormat("8 slope min/avg/max: {0}\n", FormatRange(snapshots, 0));
@@ -470,6 +609,14 @@ namespace PowerLanguage.Indicator
             text.AppendFormat("Signals: compact long PB {0}, compact short PB {1}, " +
                 "general PB {2}, 8 EMA {3}, 24 EMA {4}, 50 EMA {5}\n\n", compactLong,
                 compactShort, generalPB, ema8, ema24, ema50);
+            text.AppendFormat("RangeBar-8-24 EMA Selective Bounce: {0} unique signal bars; EMA8 {1}, EMA24 {2}; long {3}, short {4}\n",
+                selectiveTotal, selective8, selective24, selectiveLong, selectiveShort);
+            text.AppendFormat(CultureInfo.InvariantCulture,
+                "Selective settings: StartTime={0}, EndTime={1} exclusive, Minimum8SeparationTicks={2}, Minimum24SlopeDegrees={3}\n\n",
+                Selective824StartTime, Selective824EndTime, Selective824Minimum8SeparationTicks, Selective824Minimum24SlopeDegrees);
+            text.AppendFormat(CultureInfo.InvariantCulture,
+                "Selective confirmations: MinimumCurrent8SlopeDegrees={0}, Use8RsiFilter={1}, RsiLength={2}, Minimum8DirectionalRsi={3}\n\n",
+                Selective824MinimumCurrent8SlopeDegrees, Selective824Use8RsiFilter, Selective824RsiLength, Selective824Minimum8DirectionalRsi);
             text.AppendLine("PER-BAR RESULTS (first " + MaximumPerBarDetailsInWindow + " bars; full data is in the CSV export)");
             int displayedSnapshots = 0;
             foreach (DiagnosticSnapshot snapshot in snapshots)
@@ -485,6 +632,8 @@ namespace PowerLanguage.Indicator
                     Pass(snapshot.CompactLongPB), Pass(snapshot.CompactShortPB),
                     Pass(snapshot.GeneralPB), Pass(snapshot.Ema8Bounce),
                     Pass(snapshot.Ema24Bounce), Pass(snapshot.Ema50Bounce));
+                text.AppendFormat("  Selective 824: {0} | direction {1} | sources {2}\n",
+                    snapshot.Selective824Signal, Math.Sign(snapshot.Selective824Signal), Selective824Sources(snapshot.Selective824Signal));
                 text.AppendFormat("  General PB gates: {0}\n", snapshot.GeneralPBDetail);
                 // Keep the exact completed-bar decisions produced for this
                 // snapshot. This lets a marked signal be compared directly
@@ -505,7 +654,8 @@ namespace PowerLanguage.Indicator
             text.AppendLine();
             text.AppendLine(exportPath.Length > 0 ? "Report and analysis CSV exported: " + exportPath :
                 "Report export failed; see the diagnostic output log for the error.");
-            text.AppendLine("Selection cleared automatically. Alt+D-click a new first bar to begin another range.");
+            text.AppendLine("Alt+D-left-click two bars to export a range. " +
+                "With no selection in progress, Alt+A-left-click exports the full chart.");
             return text.ToString();
         }
 
@@ -555,8 +705,6 @@ namespace PowerLanguage.Indicator
             bool tailSide = IsCompletedPinBarTailOnFastEmaSide(direction);
             bool emaOrderPass = IsPB1EmaOrderValid(direction);
             bool trendFilterPass = IsPB1TrendFilterValid(direction, tickSize);
-            // The strong 8-to-50 exception applies only to 8-EMA bounces;
-            // PB setups retain the required fully fanned profile.
             bool emaFanPass = HasRequiredEmaFan(direction, tickSize);
             bool leadInPass = HasPBLeadInStructure(direction);
             bool strongContinuationPass = IsStrongTrendContinuationValid(direction,
@@ -605,8 +753,7 @@ namespace PowerLanguage.Indicator
                 comparablePenetration <= Ema8MaximumPenetrationTicks;
             bool twoBarPullback = HasTwoBarCounterTrendEma8Pullback(direction);
             bool shallowTouchPass = crosses && penetration >= 0 &&
-                                    penetration < Ema8MinimumPenetrationTicks &&
-                                    twoBarPullback;
+                                    penetration < Ema8MinimumPenetrationTicks;
             penetrationPass = penetrationPass || shallowTouchPass;
             bool closeSidePass = direction > 0 ? Bars.Close[0] >= m_FastEMA[0] :
                                  direction < 0 && Bars.Close[0] <= m_FastEMA[0];
@@ -614,9 +761,9 @@ namespace PowerLanguage.Indicator
                              direction < 0 && Bars.Close[0] <= Bars.Open[0];
             double displacement = GetLocalDisplacement(direction, tickSize);
             bool displacementPass = displacement >= 1.0;
-            bool emaFanPass = HasRequiredEmaFan(direction, tickSize);
+            bool emaFanPass = HasRequiredEma8OrderAndGap(direction, tickSize);
             bool result = separationPass && fastPass && slowPass && leadPass &&
-                          twoBarPullback && emaFanPass &&
+                          emaFanPass &&
                           penetrationPass && closeSidePass && colorPass &&
                           displacementPass;
             text.AppendLine("8 EMA BOUNCE");
@@ -631,10 +778,10 @@ namespace PowerLanguage.Indicator
                 "close side [{3}], color [{4}], displacement {5:F2}t [{6}]\n",
                 Pass(crosses), comparablePenetration, Pass(penetrationPass),
                 Pass(closeSidePass), Pass(colorPass), displacement, Pass(displacementPass));
-            text.AppendFormat("APMA structure: two countertrend bars preceded by two trend bars [{0}], " +
-                "shallow touch (<1t) [{1}]\n", Pass(twoBarPullback),
+            text.AppendFormat("Preceding candle pattern: unrestricted; former two-bar pattern {0} (informational), " +
+                "shallow touch (<1t) [{1}]\n", twoBarPullback ? "present" : "absent",
                 Pass(shallowTouchPass));
-            text.AppendFormat("EMA fan OR 8/50 >= two bars (with order + 8/24 gap) [{0}]\n",
+            text.AppendFormat("8/24 order and gap >= half the signal bar range [{0}]\n",
                 Pass(emaFanPass));
             text.AppendFormat("8 EMA BOUNCE RESULT: [{0}]\n", Pass(result));
         }
@@ -1053,21 +1200,15 @@ namespace PowerLanguage.Indicator
                   (m_TrendEMA[0] - m_SlowEMA[0]) / tickSize >= minimumGap;
         }
 
-        private bool HasRequiredEmaFanOrStrong8To50Separation(int direction,
-                                                                double tickSize)
+        private bool HasRequiredEma8OrderAndGap(int direction, double tickSize)
         {
-            if (HasRequiredEmaFan(direction, tickSize)) return true;
             double rangeTicks = Math.Abs(Bars.High[0] - Bars.Low[0]) / tickSize;
             double minimumGap = rangeTicks * 0.5;
-            double strongDistance = rangeTicks * 2.0;
             return direction > 0
-                ? m_FastEMA[0] > m_SlowEMA[0] && m_SlowEMA[0] > m_TrendEMA[0] &&
-                  (m_FastEMA[0] - m_SlowEMA[0]) / tickSize >= minimumGap &&
-                  (m_FastEMA[0] - m_TrendEMA[0]) / tickSize >= strongDistance
+                ? m_FastEMA[0] > m_SlowEMA[0] &&
+                  (m_FastEMA[0] - m_SlowEMA[0]) / tickSize >= minimumGap
                 : direction < 0 && m_FastEMA[0] < m_SlowEMA[0] &&
-                  m_SlowEMA[0] < m_TrendEMA[0] &&
-                  (m_SlowEMA[0] - m_FastEMA[0]) / tickSize >= minimumGap &&
-                  (m_TrendEMA[0] - m_FastEMA[0]) / tickSize >= strongDistance;
+                  (m_SlowEMA[0] - m_FastEMA[0]) / tickSize >= minimumGap;
         }
 
         private bool HasSharplyMovingFastEma(int direction, double tickSize)
@@ -1376,7 +1517,11 @@ namespace PowerLanguage.Indicator
                 "CrossesEMA50,BullishOrder,BearishOrder,CompactLongPB,CompactShortPB,GeneralPB," +
                 "Ema8Bounce,Ema24Bounce,Ema50Bounce,OutcomeDirection,OutcomeEntryPrice," +
                 "OutcomeHorizonBars,OutcomeBarsAvailable,OutcomeComplete,ForwardMFETicks," +
-                "ForwardMAETicks,TargetTicks,StopTicks,TargetStopResult");
+                "ForwardMAETicks,TargetTicks,StopTicks,TargetStopResult," +
+                "Selective824Signal,Selective824Direction,Selective824Sources,Selective824Ema8,Selective824Ema24," +
+                "Selective824StartTime,Selective824EndTime,Selective824Minimum8SeparationTicks,Selective824Minimum24SlopeDegrees," +
+                "Selective824MinimumCurrent8SlopeDegrees,Selective824Use8RsiFilter,Selective824RsiLength," +
+                "Selective824Minimum8DirectionalRsi,Selective824Rsi,Selective824DirectionalRsi");
 
             for (int index = 0; index < snapshots.Count; index++)
             {
@@ -1387,7 +1532,7 @@ namespace PowerLanguage.Indicator
                     "{0},{1},{2:yyyy-MM-dd HH:mm:ss.fff},{3},{4},{5},{6},{7},{8},{9},{10},{11}," +
                     "{12},{13},{14},{15},{16},{17},{18},{19},{20},{21},{22},{23},{24},{25},{26}," +
                     "{27},{28},{29},{30},{31},{32},{33},{34},{35},{36},{37},{38},{39},{40},{41},{42}," +
-                    "{43},{44},{45},{46},{47}\r\n",
+                    "{43},{44},{45},{46},{47},{48},{49},{50},{51},{52},{53},{54},{55},{56},{57},{58},{59},{60},{61},{62}\r\n",
                     CsvText(Bars.Info.Name), snapshot.BarNumber, snapshot.Time,
                     CsvNumber(snapshot.Open), CsvNumber(snapshot.High), CsvNumber(snapshot.Low),
                     CsvNumber(snapshot.Close), CsvNumber(snapshot.RangeTicks), snapshot.TrendDirection,
@@ -1403,7 +1548,15 @@ namespace PowerLanguage.Indicator
                     snapshot.Ema24Bounce, snapshot.Ema50Bounce, outcome.Direction,
                     CsvNumber(outcome.EntryPrice), outcome.HorizonBars, outcome.BarsAvailable,
                     outcome.Complete, CsvNumber(outcome.MfeTicks), CsvNumber(outcome.MaeTicks),
-                    CsvNumber(outcome.TargetTicks), CsvNumber(outcome.StopTicks), outcome.Result);
+                    CsvNumber(outcome.TargetTicks), CsvNumber(outcome.StopTicks), outcome.Result,
+                    snapshot.Selective824Signal, Math.Sign(snapshot.Selective824Signal), Selective824Sources(snapshot.Selective824Signal),
+                    (Math.Abs(snapshot.Selective824Signal) & 1) != 0, (Math.Abs(snapshot.Selective824Signal) & 2) != 0,
+                    Selective824StartTime, Selective824EndTime, CsvNumber(Selective824Minimum8SeparationTicks),
+                    CsvNumber(Selective824Minimum24SlopeDegrees), CsvNumber(Selective824MinimumCurrent8SlopeDegrees),
+                    Selective824Use8RsiFilter, Selective824RsiLength, CsvNumber(Selective824Minimum8DirectionalRsi),
+                    Double.IsNaN(snapshot.Selective824Rsi) ? "" : CsvNumber(snapshot.Selective824Rsi),
+                    Double.IsNaN(snapshot.Selective824Rsi) || snapshot.TrendDirection == 0 ? "" :
+                        CsvNumber(snapshot.TrendDirection > 0 ? snapshot.Selective824Rsi : 100 - snapshot.Selective824Rsi));
             }
             return csv.ToString();
         }
@@ -1646,5 +1799,174 @@ namespace PowerLanguage.Indicator
             ClearFirstSelectionNotice();
             ClearCompletionNotice();
         }
+        // SELECTIVE824_ENGINE_BEGIN
+        // Kept identical to the indicator engine; verified by check_diagnostic_selective824.py.
+        // Arrays are newest first. Result: +1/-1 = EMA8, +2/-2 = EMA24,
+        // +3/-3 = both on the same bar. Direction is the sign; zero means no signal.
+        private static class Selective824Rules
+        {
+            public static void ValidateConfirmations(double minimumFastSlope, int rsiLength, double minimumRsi)
+            {
+                if (!Finite(minimumFastSlope) || minimumFastSlope < -90 || minimumFastSlope >= 90)
+                    throw new ArgumentException("MinimumCurrent8SlopeDegrees must be in [-90, 90).");
+                if (rsiLength < 1)
+                    throw new ArgumentException("RsiLength must be at least one.");
+                if (!Finite(minimumRsi) || minimumRsi < 0 || minimumRsi > 100)
+                    throw new ArgumentException("Minimum8DirectionalRsi must be in [0, 100].");
+            }
+
+            public static int ApplyConfirmations(int signal, double[] fast, double tickSize,
+                double currentRsi, double minimumFastSlope, bool useRsi, double minimumRsi)
+            {
+                if (signal == 0 || Math.Abs(signal) > 3 || fast == null || fast.Length < 4 ||
+                    !Finite(tickSize) || tickSize <= 0 || !Finite(fast[0]) || !Finite(fast[3]) ||
+                    !Finite(minimumFastSlope) || minimumFastSlope < -90 || minimumFastSlope >= 90 ||
+                    !Finite(minimumRsi) || minimumRsi < 0 || minimumRsi > 100) return 0;
+                int direction = Math.Sign(signal);
+                if (direction * Angle(fast, 0, tickSize) < minimumFastSlope) return 0;
+                int sources = Math.Abs(signal);
+                // RSI confirms only EMA8. Preserve EMA24 when both sources qualify.
+                double alignedRsi = direction > 0 ? currentRsi : 100 - currentRsi;
+                if (useRsi && (!Finite(alignedRsi) || alignedRsi < minimumRsi - 1e-10))
+                    sources &= ~1;
+                return direction * sources;
+            }
+
+            public static bool ValidTime(int hhmm)
+            {
+                return hhmm >= 0 && hhmm <= 2359 && hhmm % 100 < 60;
+            }
+
+            public static bool InWindow(DateTime time, int start, int end)
+            {
+                if (!ValidTime(start) || !ValidTime(end) || start >= end) return false;
+                int minute = time.Hour * 60 + time.Minute;
+                return minute >= (start / 100) * 60 + start % 100 &&
+                       minute < (end / 100) * 60 + end % 100;
+            }
+
+            public static double Angle(double[] ema, int back, double tickSize)
+            {
+                return Math.Atan2(ema[back] - ema[back + 3], 3 * tickSize) * 180.0 / Math.PI;
+            }
+
+            private static bool Finite(double value)
+            {
+                return !Double.IsNaN(value) && !Double.IsInfinity(value);
+            }
+
+            public static int Evaluate(double[] fast, double[] slow, double tickSize,
+                double open, double low, double high, double close,
+                double priorLow, double olderLow, double priorHigh, double olderHigh,
+                DateTime time, int start, int end, double minimum8Gap, double minimum24Slope)
+            {
+                if (!InWindow(time, start, end) || fast == null || slow == null ||
+                    fast.Length < 10 || slow.Length < 10 || !Finite(tickSize) || tickSize <= 0 ||
+                    !Finite(open) || !Finite(low) || !Finite(high) || !Finite(close) ||
+                    !Finite(priorLow) || !Finite(olderLow) || !Finite(priorHigh) || !Finite(olderHigh) ||
+                    !Finite(minimum8Gap) || minimum8Gap < 4 || !Finite(minimum24Slope) ||
+                    minimum24Slope < 0 || minimum24Slope >= 90 ||
+                    low > Math.Min(open, close) || high < Math.Max(open, close)) return 0;
+                double rangeTicks = (high - low) / tickSize;
+                if (Math.Abs(rangeTicks - 6.0) > 0.00001) return 0;
+                for (int i = 0; i < 10; i++)
+                    if (!Finite(fast[i]) || !Finite(slow[i])) return 0;
+                int direction = fast[0] > slow[0] ? 1 : fast[0] < slow[0] ? -1 : 0;
+                if (direction == 0) return 0;
+
+                double bestFast = Double.NegativeInfinity;
+                double bestSlow = Double.NegativeInfinity;
+                double slowAverage = 0, gapAverage = 0;
+                for (int back = 0; back < 7; back++)
+                {
+                    double f = direction * Angle(fast, back, tickSize);
+                    double s = direction * Angle(slow, back, tickSize);
+                    bestFast = Math.Max(bestFast, f);
+                    bestSlow = Math.Max(bestSlow, s);
+                    if (back < 5)
+                    {
+                        slowAverage += s;
+                        gapAverage += Math.Abs(fast[back] - slow[back]) / tickSize;
+                    }
+                }
+                slowAverage /= 5;
+                gapAverage /= 5;
+                double currentFast = direction * Angle(fast, 0, tickSize);
+                double currentSlow = direction * Angle(slow, 0, tickSize);
+
+                // Original EMA8 gates plus the tighter current eleven-tick gap.
+                double currentGap = Math.Abs(fast[0] - slow[0]) / tickSize;
+                double penetration = (direction > 0 ? fast[0] - low : high - fast[0]) / tickSize;
+                double comparable = Math.Round(penetration / 0.5) * 0.5;
+                bool depthPass = penetration >= 0 && penetration < 1 || comparable >= 1 && comparable <= 4.5;
+                double displacement = direction > 0 ? (Math.Min(priorLow, olderLow) - low) / tickSize :
+                                                    (high - Math.Max(priorHigh, olderHigh)) / tickSize;
+                bool eight = currentGap >= Math.Max(minimum8Gap, rangeTicks * 0.5) &&
+                    bestFast >= 39 && bestSlow >= 39 && low <= fast[0] && high >= fast[0] &&
+                    direction * (close - fast[0]) >= 0 && direction * (close - open) >= 0 &&
+                    depthPass && displacement >= 1;
+
+                // Original EMA24 gates plus current three-bar slow slope >=30.
+                double minimumGap24 = currentFast >= 20 ? 2 : 3;
+                bool twentyfour = bestFast >= 18 && slowAverage >= 20 && currentSlow >= minimum24Slope &&
+                    gapAverage >= minimumGap24 && low <= slow[0] + tickSize && high >= slow[0] - tickSize &&
+                    direction * (close - slow[0]) > 0 && direction * (close - open) > 0;
+                int sources = (eight ? 1 : 0) | (twentyfour ? 2 : 0);
+                return direction * sources;
+            }
+        }
+        // SELECTIVE824_ENGINE_END
+        // SELECTIVE824_RSI_BEGIN
+        // Close-based Wilder RSI, seeded by the first Length completed changes.
+        // This matches the research rather than relying on a platform RSI variant.
+        private sealed class Selective824WilderRsi
+        {
+            private int m_Length, m_Count, m_LastBar;
+            private bool m_HasClose;
+            private double m_PreviousClose, m_Gain, m_Loss;
+            public double Value { get; private set; }
+
+            public void Reset(int length)
+            {
+                if (length < 1) throw new ArgumentException("RSI length must be positive.");
+                m_Length = length;
+                m_Count = 0;
+                m_LastBar = Int32.MinValue;
+                m_HasClose = false;
+                m_PreviousClose = m_Gain = m_Loss = 0;
+                Value = Double.NaN;
+            }
+
+            public void Update(int bar, double close)
+            {
+                if (m_Length < 1 || bar <= m_LastBar || Double.IsNaN(close) || Double.IsInfinity(close)) return;
+                m_LastBar = bar;
+                if (!m_HasClose)
+                {
+                    m_PreviousClose = close;
+                    m_HasClose = true;
+                    return;
+                }
+                double delta = close - m_PreviousClose;
+                m_PreviousClose = close;
+                double gain = Math.Max(delta, 0), loss = Math.Max(-delta, 0);
+                if (m_Count < m_Length)
+                {
+                    m_Gain += gain;
+                    m_Loss += loss;
+                    m_Count++;
+                    if (m_Count < m_Length) return;
+                    m_Gain /= m_Length;
+                    m_Loss /= m_Length;
+                }
+                else
+                {
+                    m_Gain = (m_Gain * (m_Length - 1) + gain) / m_Length;
+                    m_Loss = (m_Loss * (m_Length - 1) + loss) / m_Length;
+                }
+                Value = m_Gain + m_Loss > 0 ? 100 * m_Gain / (m_Gain + m_Loss) : 50;
+            }
+        }
+        // SELECTIVE824_RSI_END
     }
 }
