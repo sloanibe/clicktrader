@@ -31,12 +31,12 @@ namespace PowerLanguage.Strategy
         // The only user-facing strategy settings.
         // Zero measures completed chart bars; positive values override the range.
         [Input] public int RangeSizeTicks { get; set; }
-        // Zero uses two ranges plus two ticks for the spread allowance.
-        // Positive values may tighten the stop, but cannot widen that limit.
+        // For legacy EMA entries, positive values can tighten the initial
+        // two-ranges-plus-spread stop.
         [Input] public int ProtectiveStopLossTicks { get; set; }
         [Input] public int ProfitTargetTicks { get; set; }
-        // All setups move the stop to entry with two ticks of permitted loss
-        // after one range plus the spread in chart movement, regardless of day P&L.
+        // Legacy EMA entries can tighten to a two-tick loss after one range
+        // of spread-adjusted open profit.
         [Input] public bool AutoProtectiveStopOn1BarProfit { get; set; }
         [Input] public bool EnablePinBarTrading { get; set; }
         [Input] public bool Enable24EMABounceTrading { get; set; }
@@ -149,6 +149,9 @@ namespace PowerLanguage.Strategy
 
         private double m_StopPrice = 0;
         private double m_ProtectiveStopPrice = 0;
+        private double m_DrawdownEntryPrice;
+        private double m_BestExitQuote;
+        private int m_DrawdownRangeTicks;
         private double m_ProfitTargetPrice = 0;
         private double m_LastSentPrice = 0;
         private bool m_LetSessionProfitRun = false;
@@ -485,8 +488,6 @@ namespace PowerLanguage.Strategy
             if (currentPosition != 0 && m_LastMarketPosition == 0) {
                 m_BreakEvenRangeReached = false;
                 double entryPrice = StrategyInfo.AvgEntryPrice != 0 ? StrategyInfo.AvgEntryPrice : Bars.Close[0];
-                int protectiveStopTicks = GetProtectiveStopLossTicks(tickSize);
-                double stopDist = protectiveStopTicks * tickSize;
                 double sessionPnlAtEntry = m_HasFlatSessionPnlSnapshot
                     ? m_FlatSessionPnlSnapshot
                     : UpdateAndGetRealizedPnL();
@@ -503,13 +504,9 @@ namespace PowerLanguage.Strategy
                 m_OppositeColorStopPrice = 0;
                 ClearRecoveryColorStopProjection();
 
-                if (currentPosition > 0) {
-                    m_ProtectiveStopPrice = entryPrice - stopDist;
-                    m_ProfitTargetPrice = activeProfitTargetTicks > 0 ? entryPrice + targetDist : 0;
-                } else {
-                    m_ProtectiveStopPrice = entryPrice + stopDist;
-                    m_ProfitTargetPrice = activeProfitTargetTicks > 0 ? entryPrice - targetDist : 0;
-                }
+                int direction = currentPosition > 0 ? 1 : -1;
+                InitializeProtectiveStop(direction, entryPrice, tickSize);
+                m_ProfitTargetPrice = activeProfitTargetTicks > 0 ? entryPrice + direction * targetDist : 0;
                 m_BuyOrderActive = m_SellOrderActive = false; m_StopPrice = m_LastSentPrice = 0;
                 // A confirmed fill consumes the armed state immediately. Do
                 // not enter kill mode here: the open trade and all of its exit
@@ -531,7 +528,7 @@ namespace PowerLanguage.Strategy
             }
 
             UpdateOppositeColorExitManagement(currentPosition, tickSize);
-            UpdateRangeBoundaryBreakEven(currentPosition, tickSize);
+            UpdateProtectiveStopManagement(currentPosition, tickSize);
 
             if (currentPosition == 0) {
                 if (m_BuyOrderActive && m_StopPrice > 0 &&
@@ -3155,6 +3152,52 @@ namespace PowerLanguage.Strategy
             UpdateBreakEvenPreview(m_BreakEvenRangeReached ? breakEvenStop : 0, direction);
         }
 
+        private void InitializeProtectiveStop(int direction, double entryPrice, double tickSize) {
+            if (!m_SessionProfitRuleActive) {
+                m_ProtectiveStopPrice = entryPrice - direction * GetProtectiveStopLossTicks(tickSize) * tickSize;
+                return;
+            }
+
+            m_DrawdownEntryPrice = entryPrice;
+            m_DrawdownRangeTicks = (int)Math.Round(GetActiveRangeTicks(tickSize));
+            m_BestExitQuote = EstimatedExitQuote(direction, entryPrice, tickSize);
+            m_ProtectiveStopPrice = GetTwoRangeDrawdownStop(direction, tickSize);
+        }
+
+        private void UpdateProtectiveStopManagement(int currentPosition, double tickSize) {
+            if (!m_SessionProfitRuleActive) {
+                UpdateRangeBoundaryBreakEven(currentPosition, tickSize);
+                return;
+            }
+
+            if (currentPosition == 0 || m_KillModeActive || !Bars.LastBarOnChart ||
+                Environment.CalcReason != CalculationReason.Default || tickSize <= 0 ||
+                m_DrawdownEntryPrice <= 0 || m_DrawdownRangeTicks <= 0) return;
+
+            int direction = currentPosition > 0 ? 1 : -1;
+            // Only the observed quote can advance the peak; the current
+            // bar's high/low could have printed before the entry filled.
+            double chartPrice = Bars.Close[0];
+            if (chartPrice <= 0 || double.IsNaN(chartPrice) || double.IsInfinity(chartPrice)) return;
+
+            double quote = EstimatedExitQuote(direction, chartPrice, tickSize);
+            double epsilon = tickSize * 1e-6;
+            if (direction * (quote - m_BestExitQuote) <= epsilon) return;
+
+            m_BestExitQuote = quote;
+            double stop = GetTwoRangeDrawdownStop(direction, tickSize);
+            if (direction * (stop - m_ProtectiveStopPrice) > epsilon)
+                m_ProtectiveStopPrice = stop;
+        }
+
+        private double GetTwoRangeDrawdownStop(int direction, double tickSize) {
+            double stop = RoundToTick(m_BestExitQuote - direction * 2.0 * m_DrawdownRangeTicks * tickSize, tickSize);
+            // Use the exchange tick at or just behind entry for fractional
+            // fills so the protective stop cannot take a profitable exit.
+            double breakEven = direction * Math.Floor(direction * m_DrawdownEntryPrice / tickSize + 1e-6) * tickSize;
+            return direction > 0 ? Math.Min(stop, breakEven) : Math.Max(stop, breakEven);
+        }
+
         private void UpdateBreakEvenPreview(double price, int direction) {
             if (price <= 0) {
                 if (m_BreakEvenPreviewLine != null) {
@@ -3187,8 +3230,7 @@ namespace PowerLanguage.Strategy
                 ? StrategyInfo.AvgEntryPrice
                 : Bars.Close[0];
 
-            // Match automatic protection: entry with two ticks of permitted
-            // loss for the assumed spread, on both quote-side charts.
+            // The manual click permits two ticks of loss for the assumed spread.
             double breakEvenStop = currentPosition > 0
                 ? RoundToTick(entryPrice - SpreadAllowanceTicks * tickSize, tickSize)
                 : RoundToTick(entryPrice + SpreadAllowanceTicks * tickSize, tickSize);
@@ -3249,10 +3291,14 @@ namespace PowerLanguage.Strategy
         private static bool IsProfitableOpposingColorClose(int direction,
                                                            double open, double close,
                                                            double entryPrice, double tickSize) {
-            // Longs sell near the bid and shorts buy back near the ask.
-            double exitQuote = close - direction * SpreadAllowanceTicks * tickSize;
+            double exitQuote = EstimatedExitQuote(direction, close, tickSize);
             return direction * (exitQuote - entryPrice) > tickSize * 1e-6 &&
                    direction * (close - open) < 0;
+        }
+
+        private static double EstimatedExitQuote(int direction, double chartPrice, double tickSize) {
+            // Longs sell near the bid and shorts buy back near the ask.
+            return chartPrice - direction * SpreadAllowanceTicks * tickSize;
         }
 
         private void UpdateOppositeColorExitManagement(int currentPosition,
@@ -3490,11 +3536,11 @@ namespace PowerLanguage.Strategy
             return m_AutoRangeTicks;
         }
 
-        private int GetProtectiveStopLossTicks(double tickSize) {
+        private int GetProtectiveStopLossTicks(double tickSize, bool sessionRule = false) {
             int rangeTicks = (int)Math.Round(GetActiveRangeTicks(tickSize));
             if (rangeTicks <= 0) return 0;
-            int maximumStopTicks = (2 * rangeTicks) + 2;
-            return ProtectiveStopLossTicks > 0
+            int maximumStopTicks = (2 * rangeTicks) + SpreadAllowanceTicks;
+            return !sessionRule && ProtectiveStopLossTicks > 0
                 ? Math.Min(maximumStopTicks, ProtectiveStopLossTicks)
                 : maximumStopTicks;
         }
@@ -3550,7 +3596,7 @@ namespace PowerLanguage.Strategy
             ref ITrendLineObject stopLine, ref ITrendLineObject targetLine,
             double entryPrice, int direction, double tickSize) {
             double stopPrice = RoundToTick(entryPrice - direction *
-                GetProtectiveStopLossTicks(tickSize) * tickSize, tickSize);
+                GetProtectiveStopLossTicks(tickSize, sessionRule: true) * tickSize, tickSize);
             UpdateShiftProjectionLine(ref stopLine, stopPrice,
                                       Color.Gray, ETLStyle.ToolDashed, 1);
             int targetTicks = GetSessionProfitTargetTicks(
@@ -3696,13 +3742,17 @@ namespace PowerLanguage.Strategy
                 status = m_FlattenRequested
                     ? "FLATTENING"
                     : "UNARMED";
-            status += GetActiveRangeTicks(tickSize) > 0
-                ? " | STOP " + GetProtectiveStopLossTicks(tickSize) + "T"
-                : " | WAITING FOR RANGE";
+            bool sessionProfitPreview = m_ShiftProjectionActive || m_FourTickPinBarMode ||
+                m_ActiveEntrySetup == EEntrySetup.PinBar;
+            if (m_SessionProfitRuleActive && StrategyInfo.MarketPosition != 0)
+                status += " | STOP " + m_ProtectiveStopPrice.ToString("0.########");
+            else
+                status += GetActiveRangeTicks(tickSize) > 0
+                    ? " | STOP " + GetProtectiveStopLossTicks(tickSize, sessionProfitPreview) + "T"
+                    : " | WAITING FOR RANGE";
             if (m_ClickFeedback != null && now < m_ClickFeedbackExpiresAt)
                 status += " | " + m_ClickFeedback;
             string chartRole = IsAskChart ? "ASK / BUY ONLY" : "BID / SELL ONLY";
-            bool sessionProfitPreview = m_ShiftProjectionActive || m_FourTickPinBarMode;
             string profitMode = m_SessionProfitRuleActive || sessionProfitPreview
                 ? ((m_SessionProfitRuleActive ? m_LetSessionProfitRun
                     : GetSessionProfitTargetTicks(m_DayRealizedPnl, tickSize) == 0)

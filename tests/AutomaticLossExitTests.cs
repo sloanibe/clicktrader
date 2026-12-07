@@ -2,6 +2,7 @@ using System;
 
 // The runner inserts the production methods; native order sends are recorded.
 class AutomaticLossExitTests {
+    const int SpreadAllowanceTicks = 2;
     const int MinimumAutomaticLossTicks = 9;
     const int OppositeColorExitMinimumProfitTicks = 5;
     class BarData {

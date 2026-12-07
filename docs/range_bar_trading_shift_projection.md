@@ -18,15 +18,15 @@ the bid chart. MultiCharts submits the market exit on the next tick under IOG.
 The fill can differ from the simulated close. The native protective stop remains
 active until the position closes.
 
-When the entry fills, the projected guides are removed and the solid trade-control lines use the actual average fill price. With `ProtectiveStopLossTicks = 0`, the protective stop is two ranges plus two ticks for all setups; a positive value may tighten that distance, but cannot widen it. This limit applies to every setup and both trade directions, independently of session P&L.
+When the entry fills, the projected guides are removed and the solid trade-control lines use the actual average fill price. Shift and pin-bar trades use the same two-range drawdown rule as ManualTrading in either session P&L mode.
 
 Verify both long and short entries in MultiCharts with realized session P&L below, at, and above zero. Confirm moving previews, fill-based stops and targets, a market exit triggered by the first profitable opposite-color close when letting the trade run, protective-stop execution, and preview cleanup on cancellation or fill. `python3 tools/check_four_tick_pinbar.py` exercises the production projection and session-profit helpers with recorded broker and drawing calls.
 
 ## Automatic range and stop settings
 
-`RangeSizeTicks` and `ProtectiveStopLossTicks` both default to `0`. Automatic range mode measures completed chart bars, excluding the partial forming bar. Before a valid measurement is available, projections and entries wait and the HUD shows `WAITING FOR RANGE`. A positive `RangeSizeTicks` overrides the measured size; a positive `ProtectiveStopLossTicks` can tighten the automatic stop distance but is capped at two ranges plus two ticks. Existing chart instances may retain saved input values: set both to zero to enable automatic mode.
+`RangeSizeTicks` defaults to `0`, which measures completed chart bars. Before a valid measurement is available, projections and entries wait and the HUD shows `WAITING FOR RANGE`. A positive `RangeSizeTicks` overrides the measured size. For EMA entries, a positive `ProtectiveStopLossTicks` can tighten the initial stop. Its default of `0` uses two ranges plus two ticks.
 
-The automatic protective stop is placed `(2 × range ticks) + 2` ticks from the actual average fill price, below a long and above a short. The extra two ticks are a fixed allowance for the typical bid-ask spread, not a live spread measurement. Range sizes of 4, 6, 7, and 8 ticks therefore produce stops of 10, 14, 16, and 18 ticks. Stops are price-triggered; market execution may fill beyond the stop price. The projected stop guide uses the same distance from the projected entry.
+For Shift and pin entries, the native stop starts `(2 × range ticks) + 2` ticks from the actual average fill. On subsequent chart ticks it trails the best estimated exit quote by two ranges, using the range size at entry. Longs estimate the bid by subtracting two ticks from the ask chart price. Shorts add two ticks to the bid chart price. On a 7-tick chart, a 7-tick favorable move corresponds to a 5-tick realizable gain and a stop 9 ticks behind the fill. The stop can tighten up to break-even. The solid red line and HUD show the working stop price. Native execution can fill beyond the stop price.
 
 Entry remains price-triggered. A long Shift entry on a 6-tick ask chart is a buy stop six ticks above the forming bar's low. It does not wait for the bar's displayed color to change. Shorts mirror this six ticks below the forming high. Verify these levels, the actual fill-based stop, startup without a completed bar, and explicit overrides in MultiCharts.
 
@@ -47,11 +47,10 @@ before checking the current setup. Invalidation cancels a pending pin entry and
 clears its preview while preserving the armed direction. The next bar is checked
 against its own immediately preceding bar, including an invalidated pin.
 
-## Automatic break-even from the actual fill
+## EMA automatic break-even and manual override
 
-`AutoProtectiveStopOn1BarProfit` is enabled by default for all setups, including
-manual, pin-bar, and EMA bounce trades, regardless of whether day P&L is negative,
-zero, or positive. The live quote-side chart price must move one full chart range
+`AutoProtectiveStopOn1BarProfit` applies to EMA bounce trades and is enabled by
+default. The live quote-side chart price must move one full chart range
 plus two spread ticks in favor from the actual average fill. On a seven-tick
 chart, a long triggers at fill plus nine ask ticks and a short at fill minus
 nine bid ticks.
@@ -70,11 +69,9 @@ position moves one full range plus two spread ticks in its favor. It stays visib
 and shows the two-tick-loss level. The solid red line shows the active stop,
 which can be tighter.
 
-Existing profit targets and opposite-color profit exits remain active. Turning
-the setting off disables automatic promotion. A deliberate click on the stop
-uses the same two-tick loss allowance and does not require the favorable-move
-trigger. Existing charts retain saved inputs, so verify that
-`AutoProtectiveStopOn1BarProfit` is true after reloading the signal.
+A deliberate click on the stop can tighten it to the two-tick loss level for
+any entry setup. The manual action can also be used before the automatic
+trigger and preserves a tighter stop.
 
 ## Persisted day P&L and the live position
 

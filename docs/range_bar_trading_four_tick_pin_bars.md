@@ -54,16 +54,12 @@ after the two-tick spread estimate and before fees. The close triggers a market
 exit and the protective stop remains active until the position closes. The
 entry-time P&L category stays fixed for the trade.
 
-All RangeBarTrading setups place a protective stop two range bars plus two
-ticks from the actual average fill, regardless of session P&L. Four-tick
-range bars use a ten-tick protective stop. The extra two ticks allow for the
-typical bid-ask spread; they do not measure live spread. Positive explicit
-stop settings may tighten this distance but cannot widen it. Break-even and
-profitable trails may tighten normally. The legacy EMA opposite-color trail
-retains its nine-tick minimum losing distance, with the separate protective
-stop still active. This measures price movement, not elapsed bars. Stop
-execution can slip beyond the stop price. Manual break-even clicks and
-emergency flatten remain immediate overrides.
+The protective stop starts two ranges plus two ticks from the actual average
+fill. Four-tick bars start with a ten-tick stop distance. On subsequent chart
+ticks the stop trails the best estimated exit quote by two ranges and is
+capped at break-even. The estimate uses a fixed two-tick spread. Stop execution
+can slip beyond the stop price. Manual break-even clicks and emergency flatten
+remain available.
 
 The active range must be 4 ticks, from the range input or completed-bar
 measurement. Otherwise the watch remains armed with a HUD message explaining

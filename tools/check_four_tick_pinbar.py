@@ -39,12 +39,15 @@ def main():
         "PinBarInvalidationTests": ("GetConfirmedEntryPrice", "UpdatePinBarProjection", "ClearPinBarEntryIfActive"),
         "SessionProfitRuleTests": ("GetProfitTargetTicksForNewTrade", "GetSessionProfitTargetTicks",
                                    "GetProtectiveStopLossTicks",
-                                   "IsProfitableOpposingColorClose", "UpdateSessionProfitExit",
+                                   "IsProfitableOpposingColorClose", "EstimatedExitQuote", "UpdateSessionProfitExit",
                                    "SubmitActiveExitOrders",
                                    "UpdateSessionExitProjectionLines", "ClearPinBarProjectionLines"),
         "AutomaticLossExitTests": ("GetProtectiveStopLossTicks", "ClampAutomaticLossExitPrice",
                                    "UpdateOppositeColorExitManagement", "SubmitActiveExitOrders"),
-        "RangeBoundaryBreakEvenTests": ("UpdateRangeBoundaryBreakEven", "MoveProtectiveStopToBreakEven", "SubmitActiveExitOrders"),
+        "RangeBoundaryBreakEvenTests": ("UpdateRangeBoundaryBreakEven", "InitializeProtectiveStop",
+                                       "UpdateProtectiveStopManagement", "GetTwoRangeDrawdownStop",
+                                       "EstimatedExitQuote", "GetProtectiveStopLossTicks",
+                                       "MoveProtectiveStopToBreakEven", "SubmitActiveExitOrders"),
     }
     csc = Path("/mnt/c/Windows/Microsoft.NET/Framework64/v4.0.30319/csc.exe")
     windows = not shutil.which("mcs") and csc.exists()
