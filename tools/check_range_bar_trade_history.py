@@ -40,7 +40,8 @@ def main():
     signal_harness = signal_harness[signal_harness.index("// Runs the signal"):].replace("    // PRODUCTION_JOURNAL_METHODS", journal_methods)
     pnl_harness = (ROOT / "tests/RangeBarDailyPnlTests.cs").read_text().replace(
         "    // PRODUCTION_PNL_METHODS", "\n".join(method(strategy_source, name) for name in (
-            "UpdateAndGetGlobalPnL", "IsDailyPnlEntryReady", "RemoveGlobalPnLContributor")))
+            "UpdateAndGetGlobalPnL", "UpdateAndGetRealizedPnL", "IsDailyPnlEntryReady",
+            "RemoveGlobalPnLContributor")))
     harness = "\n".join(["using System; using System.Collections.Generic; using System.Globalization;",
                          "namespace PowerLanguage.Indicator {", model, (ROOT / "shared/RangeBarJournal.cs").read_text(),
                          (ROOT / "shared/RangeBarJournalWriter.cs").read_text(), "}",

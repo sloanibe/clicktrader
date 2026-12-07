@@ -58,7 +58,7 @@ class RangeBarDailyPnlTests {
             Check(ask.m_DayPnlReady && ask.m_DayRealizedPnl == 7.5 && ask.m_DayOpenPnl == 0,
                 "HUD restores realized points as dollars using instrument point value");
             Check(ask.IsDailyPnlEntryReady() && ask.m_HasFlatSessionPnlSnapshot && ask.m_FlatSessionPnlSnapshot == 7.5,
-                "entry-time profit rules latch fresh persisted total after initial background load");
+                "entry-time profit rules latch realized P&L after initial background load");
             ask.StrategyInfo.MarketPosition = 1; ask.CurrentPosition.OpenProfit = 2.5;
             Check(ask.UpdateAndGetGlobalPnL() == 10 && ask.m_DayOpenPnl == 2.5, "live position gain updates without disk refresh");
             ask.CurrentPosition.OpenProfit = -5;
@@ -67,6 +67,11 @@ class RangeBarDailyPnlTests {
             bid.StrategyInfo.MarketPosition = -1; bid.CurrentPosition.OpenProfit = -1.25; bid.Loaded();
             Check(bid.UpdateAndGetGlobalPnL() == 1.25 && bid.m_DayRealizedPnl == 7.5 && bid.m_DayOpenPnl == -6.25,
                 "ask and bid open P&L combine while daily realized base is counted once");
+            var flat = new RangeBarDailyPnlTests {TradeHistoryDirectory = directory, m_AutoRangeTicks = 8};
+            signals.Add(flat);
+            flat.Loaded();
+            Check(flat.IsDailyPnlEntryReady() && flat.m_FlatSessionPnlSnapshot == 7.5,
+                "flat chart latches realized P&L independently of the other charts' open positions");
             var duplicate = new RangeBarDailyPnlTests {TradeHistoryDirectory = directory}; signals.Add(duplicate);
             duplicate.StrategyInfo.MarketPosition = 1; duplicate.CurrentPosition.OpenProfit = -5; duplicate.Loaded();
             Check(duplicate.UpdateAndGetGlobalPnL() == 1.25, "duplicate chart scope does not double-count open P&L");

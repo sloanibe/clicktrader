@@ -2,7 +2,7 @@ using System;
 
 // Production stop promotion and submission; no broker connection.
 class RangeBoundaryBreakEvenTests {
-    const int BreakEvenLossAllowanceTicks = 2;
+    const int SpreadAllowanceTicks = 2;
     class BarData {
         public bool LastBarOnChart = true;
         public double[] Low = {100}, High = {101}, Close = {101};
@@ -15,7 +15,7 @@ class RangeBoundaryBreakEvenTests {
     BarData Bars = new BarData();
     StrategyData StrategyInfo = new StrategyData();
     bool AutoProtectiveStopOn1BarProfit = true, m_SessionProfitRuleActive = true, m_KillModeActive;
-    bool m_OppositeColorProfitArmed, m_RecoveryModeActive;
+    bool m_OppositeColorProfitArmed, m_LetSessionProfitRun;
     double m_ProtectiveStopPrice, m_ProfitTargetPrice, m_OppositeColorStopPrice;
     double rangeTicks = 4;
     Order m_BuyExitStop = new Order(), m_SellExitStop = new Order();
@@ -23,6 +23,9 @@ class RangeBoundaryBreakEvenTests {
     Order m_ColorTrailLongStop = new Order(), m_ColorTrailShortStop = new Order();
     double GetActiveRangeTicks(double tick) { return rangeTicks; }
     double RoundToTick(double price, double tick) { return Math.Round(price / tick) * tick; }
+    bool m_BreakEvenRangeReached;
+    double previewPrice;
+    void UpdateBreakEvenPreview(double price, int direction) { previewPrice = price; }
     void UpdateStopLine() { }
 
     // PRODUCTION_METHODS
@@ -37,12 +40,12 @@ class RangeBoundaryBreakEvenTests {
         foreach (bool sessionRule in new[] {false, true})
         foreach (double tick in new[] {.25, .5}) {
             var trade = new RangeBoundaryBreakEvenTests(); trade.rangeTicks = range;
-            trade.m_RecoveryModeActive = sessionPnl < 0;
+            trade.m_LetSessionProfitRun = sessionPnl != 0;
             trade.m_SessionProfitRuleActive = sessionRule;
-            double boundary = 100 + side * range * tick;
+            double boundary = 100 + side * (range + 2) * tick;
             trade.Bars.Low[0] = side > 0 ? 100 : boundary;
             trade.Bars.High[0] = side > 0 ? boundary : 100;
-            // Trigger is one full chart range from the actual fill.
+            // Trigger is one full range plus two spread ticks from the fill.
             double entry = 100;
             double bufferedStop = entry - side * 2 * tick;
             trade.StrategyInfo.AvgEntryPrice = entry;
@@ -64,20 +67,25 @@ class RangeBoundaryBreakEvenTests {
             trade.UpdateRangeBoundaryBreakEven(side, tick);
             Check(trade.m_ProtectiveStopPrice == originalStop,
                   "full range from adverse chart extreme with one tick profit cannot promote stop");
+            trade.Bars.Close[0] = entry + side * range * tick;
+            trade.UpdateRangeBoundaryBreakEven(side, tick);
+            Check(trade.m_ProtectiveStopPrice == originalStop && trade.previewPrice == 0,
+                  "one chart range before accounting for spread does not qualify");
             trade.Bars.Close[0] = boundary - side * tick;
             trade.UpdateRangeBoundaryBreakEven(side, tick);
-            Check(trade.m_ProtectiveStopPrice == originalStop,
-                  "earlier chart extreme at boundary cannot trigger before live price reaches it");
+            Check(trade.m_ProtectiveStopPrice == originalStop && trade.previewPrice == 0,
+                  "preview stays hidden and earlier chart extreme at boundary cannot trigger before live price reaches it");
             trade.Bars.Close[0] = boundary;
             trade.UpdateRangeBoundaryBreakEven(side, tick);
             trade.SubmitActiveExitOrders(side);
             Order stop = side > 0 ? trade.m_BuyExitStop : trade.m_SellExitStop;
-            Check(trade.m_ProtectiveStopPrice == bufferedStop && stop.Sends == 1 && stop.Price == bufferedStop,
-                  "one chart range submits stop at fill with two ticks of loss, for every day P&L and setup category");
+            Check(trade.previewPrice == bufferedStop && trade.m_ProtectiveStopPrice == bufferedStop && stop.Sends == 1 && stop.Price == bufferedStop,
+                  "one range plus spread submits stop at fill with two ticks of loss, for every day P&L and setup category");
             Check(trade.m_ProfitTargetPrice == target, "target stays active and unchanged");
             trade.Bars.Close[0] = boundary - side * 2 * tick;
             trade.UpdateRangeBoundaryBreakEven(side, tick);
-            Check(trade.m_ProtectiveStopPrice == bufferedStop, "retracement cannot undo buffered break-even");
+            Check(trade.m_ProtectiveStopPrice == bufferedStop && trade.previewPrice == bufferedStop,
+                  "retracement preserves the stop and its displayed level");
             trade.Bars.Close[0] = entry - side * tick;
             trade.UpdateRangeBoundaryBreakEven(side, tick);
             trade.SubmitActiveExitOrders(side);

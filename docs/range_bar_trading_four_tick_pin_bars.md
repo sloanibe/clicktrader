@@ -46,7 +46,13 @@ entries are recorded as `manual`. The history indicator uses those entry names
 for matching `P`/`M` labels; the entry cancellation and emergency paths recognize
 both names as strategy orders.
 
-Pin and Shift entries share a session-P&L profit rule: zero or positive P&L at fill gets a target one active chart range from the actual fill (4 ticks on 4-tick bars, 6 ticks on 6-tick bars, and so on). Negative P&L waits for a completed opposite-color close that is strictly profitable relative to the actual average fill (before costs and execution slippage). Losing and break-even opposite-color closes stay open until the protective stop or a later profitable opposite-color close. No recovery trailing stop is submitted. The protective loss stop remains active, including any automatic promotion to two ticks of permitted loss after one full range of favorable movement and while a color-close market exit awaits its fill, and the entry-time P&L category stays fixed for the trade.
+Pin and Shift entries share the same realized session P&L rule. A flat balance
+or a positive balance below one range gets a target one active chart range from
+the actual fill. A loss or at least one range banked uses the first completed
+opposite-color bar that leaves the trade profitable
+after the two-tick spread estimate and before fees. The close triggers a market
+exit and the protective stop remains active until the position closes. The
+entry-time P&L category stays fixed for the trade.
 
 All RangeBarTrading setups place a protective stop two range bars plus two
 ticks from the actual average fill, regardless of session P&L. Four-tick
@@ -67,4 +73,4 @@ Validation: `python3 tools/check_four_tick_pinbar.py` compiles the production
 projection methods into a harness with recorded drawing/cancellation calls.
 It covers both directions, changing tails, boundary contact, penetration,
 invalid shapes, completed bars, continued watching after invalidation, the
-two-range-plus-two-tick protective cap, legacy trailing loss boundary, and profitable trailing exits.
+two-range-plus-two-tick protective cap, legacy trailing loss boundary, and profitable opposite-color closes.

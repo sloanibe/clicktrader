@@ -39,7 +39,7 @@ def main():
         "PinBarInvalidationTests": ("GetConfirmedEntryPrice", "UpdatePinBarProjection", "ClearPinBarEntryIfActive"),
         "SessionProfitRuleTests": ("GetProfitTargetTicksForNewTrade", "GetSessionProfitTargetTicks",
                                    "GetProtectiveStopLossTicks",
-                                   "IsOpposingColorClose", "IsProfitableOpposingColorClose", "UpdateSessionProfitExit", "ClampAutomaticLossExitPrice",
+                                   "IsProfitableOpposingColorClose", "UpdateSessionProfitExit",
                                    "SubmitActiveExitOrders",
                                    "UpdateSessionExitProjectionLines", "ClearPinBarProjectionLines"),
         "AutomaticLossExitTests": ("GetProtectiveStopLossTicks", "ClampAutomaticLossExitPrice",

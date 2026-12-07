@@ -51,7 +51,7 @@ class PinBarArmingTests {
     int brokerPosition, trackerCancellations, emergencyDisplays;
     int m_EmaBounceProjectionBar, m_EmaBounceProjectionDirection;
     double m_ProtectiveStopPrice, m_ProfitTargetPrice, m_RecoverySessionPnlAtEntry;
-    bool m_RecoveryModeActive, m_SessionProfitRuleActive, m_ColorCloseExitRequested, m_DraggingTarget;
+    bool m_LetSessionProfitRun, m_SessionProfitRuleActive, m_ColorCloseExitRequested, m_DraggingTarget;
     int GetBrokerPositionForStrategy(out bool available) {
         available = brokerAvailable;
         return brokerPosition;
