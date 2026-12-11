@@ -82,10 +82,14 @@ namespace PowerLanguage.Indicator
         private DateTime m_FirstSelectionTime = DateTime.MinValue;
         private DateTime m_SecondSelectionTime = DateTime.MinValue;
         private List<DiagnosticSnapshot> m_ActiveRangeSnapshots;
+        private Dictionary<int, ManualTradeAnnotation> m_ActiveRangeManualByBar;
+        private string m_ActiveRangeManualSource = "";
         private string m_ActiveRangeReport = "";
         private string m_ActiveRangeExportPath = "";
 
         [Input] public string ExportDirectory { get; set; }
+        [Input] public string ManualTradeDirectory { get; set; }
+        [Input] public string ManualTradeFile { get; set; }
         // Forward outcomes are deliberately measured from the signal-bar close
         // and begin on the next completed range bar.  This makes the exported
         // labels deterministic from OHLC data; they are research labels, not
@@ -128,9 +132,40 @@ namespace PowerLanguage.Indicator
             public string Report;
         }
 
+        private sealed class ManualTradeRecord
+        {
+            public int TradeId;
+            public string Contract;
+            public string Direction;
+            public string Status;
+            public int EntryBarIndex;
+            public DateTime EntryTime;
+            public double EntryPrice, EntryOpen, EntryHigh, EntryLow;
+            public string ExitMode;
+            public bool HasExit;
+            public int ExitBarIndex;
+            public DateTime ExitTime;
+            public double ExitPrice;
+            public string ExitReason;
+            public bool HasGrossTicks;
+            public double GrossTicks;
+            public bool HasNetPnlDollars;
+            public double NetPnlDollars;
+            public int MatchedEntryBarNumber = -1;
+            public int MatchedExitBarNumber = -1;
+        }
+
+        private sealed class ManualTradeAnnotation
+        {
+            public ManualTradeRecord Trade;
+            public string EventType;
+        }
+
         public RangeBarDiagnostic(object ctx) : base(ctx)
         {
             ExportDirectory = @"C:\rangebar_diagnostics";
+            ManualTradeDirectory = @"C:\rangebar_diagnostics\manual_trades";
+            ManualTradeFile = "";
             OutcomeHorizonBars = 12;
             OutcomeTargetTicks = 5.0;
             OutcomeStopTicks = 10.0;
@@ -159,6 +194,8 @@ namespace PowerLanguage.Indicator
             m_FirstSelectionTime = DateTime.MinValue;
             m_SecondSelectionTime = DateTime.MinValue;
             m_ActiveRangeSnapshots = null;
+            m_ActiveRangeManualByBar = null;
+            m_ActiveRangeManualSource = "";
             m_ActiveRangeReport = "";
             m_ActiveRangeExportPath = "";
             ClearFirstSelectionNotice();
@@ -617,6 +654,12 @@ namespace PowerLanguage.Indicator
             text.AppendFormat(CultureInfo.InvariantCulture,
                 "Selective confirmations: MinimumCurrent8SlopeDegrees={0}, Use8RsiFilter={1}, RsiLength={2}, Minimum8DirectionalRsi={3}\n\n",
                 Selective824MinimumCurrent8SlopeDegrees, Selective824Use8RsiFilter, Selective824RsiLength, Selective824Minimum8DirectionalRsi);
+
+            string manualSource;
+            List<ManualTradeRecord> manualTrades;
+            Dictionary<int, ManualTradeAnnotation> manualByBar = LoadManualTrades(out manualTrades, out manualSource);
+            AppendManualTradesSummary(text, snapshots, manualTrades, manualByBar, manualSource);
+
             text.AppendLine("PER-BAR RESULTS (first " + MaximumPerBarDetailsInWindow + " bars; full data is in the CSV export)");
             int displayedSnapshots = 0;
             foreach (DiagnosticSnapshot snapshot in snapshots)
@@ -632,6 +675,9 @@ namespace PowerLanguage.Indicator
                     Pass(snapshot.CompactLongPB), Pass(snapshot.CompactShortPB),
                     Pass(snapshot.GeneralPB), Pass(snapshot.Ema8Bounce),
                     Pass(snapshot.Ema24Bounce), Pass(snapshot.Ema50Bounce));
+                ManualTradeAnnotation manualAnn;
+                if (manualByBar != null && manualByBar.TryGetValue(snapshot.BarNumber, out manualAnn))
+                    text.AppendLine("  " + FormatManualTradeBarLine(manualAnn));
                 text.AppendFormat("  Selective 824: {0} | direction {1} | sources {2}\n",
                     snapshot.Selective824Signal, Math.Sign(snapshot.Selective824Signal), Selective824Sources(snapshot.Selective824Signal));
                 text.AppendFormat("  General PB gates: {0}\n", snapshot.GeneralPBDetail);
@@ -647,8 +693,10 @@ namespace PowerLanguage.Indicator
                     " additional bars omitted from this window; they remain in the CSV export.");
 
             m_ActiveRangeSnapshots = snapshots;
+            m_ActiveRangeManualByBar = manualByBar;
+            m_ActiveRangeManualSource = manualSource;
             m_ActiveRangeReport = text.ToString();
-            m_ActiveRangeExportPath = ExportRangeReport(snapshots,
+            m_ActiveRangeExportPath = ExportRangeReport(snapshots, manualByBar, manualSource,
                 m_NotesText == null ? "" : m_NotesText.Text, "");
             exportPath = m_ActiveRangeExportPath;
             text.AppendLine();
@@ -1461,6 +1509,8 @@ namespace PowerLanguage.Indicator
         }
 
         private string ExportRangeReport(List<DiagnosticSnapshot> snapshots,
+                                         Dictionary<int, ManualTradeAnnotation> manualByBar,
+                                         string manualSource,
                                          string notes, string existingPath)
         {
             try
@@ -1473,7 +1523,7 @@ namespace PowerLanguage.Indicator
                         DateTime.Now.ToString("yyyy-MM-dd_HHmmss") + ".md")
                     : existingPath;
                 string csvPath = Path.ChangeExtension(path, ".csv");
-                string csv = BuildAnalysisCsv(snapshots);
+                string csv = BuildAnalysisCsvWithManualTrades(snapshots, manualByBar);
                 StringBuilder document = new StringBuilder();
                 document.AppendLine("# Range Bar Diagnostic");
                 document.AppendLine();
@@ -1490,12 +1540,18 @@ namespace PowerLanguage.Indicator
                 document.AppendLine("The complete per-bar dataset is written beside this report as:");
                 document.AppendLine();
                 document.AppendLine("`" + Path.GetFileName(csvPath) + "`");
+                if (!String.IsNullOrEmpty(manualSource))
+                {
+                    document.AppendLine();
+                    document.AppendLine("Manual trade overlay matched from: `" + Path.GetFileName(manualSource) + "`");
+                }
                 document.AppendLine();
                 document.AppendLine("Forward outcomes use the signal-bar close as the hypothetical entry, " +
                     "evaluate the next completed bars only, and treat a bar touching both target " +
                     "and stop as stop-first. They are research labels, not simulated live fills.");
                 File.WriteAllText(path, document.ToString());
                 File.WriteAllText(csvPath, csv.ToString());
+                Output.WriteLine("Range Bar Diagnostic: exported " + snapshots.Count + " bars to " + csvPath);
                 return path;
             }
             catch (Exception exception)
@@ -1507,6 +1563,15 @@ namespace PowerLanguage.Indicator
         }
 
         private string BuildAnalysisCsv(List<DiagnosticSnapshot> snapshots)
+        {
+            string source;
+            List<ManualTradeRecord> trades;
+            Dictionary<int, ManualTradeAnnotation> manualByBar = LoadManualTrades(out trades, out source);
+            return BuildAnalysisCsvWithManualTrades(snapshots, manualByBar);
+        }
+
+        private string BuildAnalysisCsvWithManualTrades(List<DiagnosticSnapshot> snapshots,
+                                        Dictionary<int, ManualTradeAnnotation> manualByBar)
         {
             StringBuilder csv = new StringBuilder();
             csv.AppendLine("Contract,BarNumber,Time,Open,High,Low,Close,RangeTicks,TrendDirection," +
@@ -1521,18 +1586,27 @@ namespace PowerLanguage.Indicator
                 "Selective824Signal,Selective824Direction,Selective824Sources,Selective824Ema8,Selective824Ema24," +
                 "Selective824StartTime,Selective824EndTime,Selective824Minimum8SeparationTicks,Selective824Minimum24SlopeDegrees," +
                 "Selective824MinimumCurrent8SlopeDegrees,Selective824Use8RsiFilter,Selective824RsiLength," +
-                "Selective824Minimum8DirectionalRsi,Selective824Rsi,Selective824DirectionalRsi");
+                "Selective824Minimum8DirectionalRsi,Selective824Rsi,Selective824DirectionalRsi," +
+                "ManualTradeId,ManualTradeEvent,ManualTradeDirection,ManualTradeStatus," +
+                "ManualTradeEntryPrice,ManualTradeExitPrice,ManualTradeExitReason," +
+                "ManualTradeGrossTicks,ManualTradeNetPnlDollars,ManualTradeExitMode");
 
             for (int index = 0; index < snapshots.Count; index++)
             {
                 DiagnosticSnapshot snapshot = snapshots[index];
                 int direction = snapshot.TrendDirection;
                 ForwardOutcome outcome = GetForwardOutcome(snapshots, index, direction);
+                ManualTradeAnnotation manualAnn = null;
+                if (manualByBar != null)
+                    manualByBar.TryGetValue(snapshot.BarNumber, out manualAnn);
+                ManualTradeRecord mt = manualAnn == null ? null : manualAnn.Trade;
+
                 csv.AppendFormat(CultureInfo.InvariantCulture,
                     "{0},{1},{2:yyyy-MM-dd HH:mm:ss.fff},{3},{4},{5},{6},{7},{8},{9},{10},{11}," +
                     "{12},{13},{14},{15},{16},{17},{18},{19},{20},{21},{22},{23},{24},{25},{26}," +
                     "{27},{28},{29},{30},{31},{32},{33},{34},{35},{36},{37},{38},{39},{40},{41},{42}," +
-                    "{43},{44},{45},{46},{47},{48},{49},{50},{51},{52},{53},{54},{55},{56},{57},{58},{59},{60},{61},{62}\r\n",
+                    "{43},{44},{45},{46},{47},{48},{49},{50},{51},{52},{53},{54},{55},{56},{57},{58},{59},{60},{61},{62}," +
+                    "{63},{64},{65},{66},{67},{68},{69},{70},{71},{72}\r\n",
                     CsvText(Bars.Info.Name), snapshot.BarNumber, snapshot.Time,
                     CsvNumber(snapshot.Open), CsvNumber(snapshot.High), CsvNumber(snapshot.Low),
                     CsvNumber(snapshot.Close), CsvNumber(snapshot.RangeTicks), snapshot.TrendDirection,
@@ -1556,9 +1630,490 @@ namespace PowerLanguage.Indicator
                     Selective824Use8RsiFilter, Selective824RsiLength, CsvNumber(Selective824Minimum8DirectionalRsi),
                     Double.IsNaN(snapshot.Selective824Rsi) ? "" : CsvNumber(snapshot.Selective824Rsi),
                     Double.IsNaN(snapshot.Selective824Rsi) || snapshot.TrendDirection == 0 ? "" :
-                        CsvNumber(snapshot.TrendDirection > 0 ? snapshot.Selective824Rsi : 100 - snapshot.Selective824Rsi));
+                        CsvNumber(snapshot.TrendDirection > 0 ? snapshot.Selective824Rsi : 100 - snapshot.Selective824Rsi),
+                    mt == null ? "" : mt.TradeId.ToString(CultureInfo.InvariantCulture),
+                    manualAnn == null ? "" : manualAnn.EventType,
+                    mt == null ? "" : mt.Direction,
+                    mt == null ? "" : mt.Status,
+                    mt == null ? "" : CsvNumber(mt.EntryPrice),
+                    mt == null || !mt.HasExit ? "" : CsvNumber(mt.ExitPrice),
+                    mt == null || !mt.HasExit || String.IsNullOrEmpty(mt.ExitReason) ? "" : CsvText(mt.ExitReason),
+                    mt == null || !mt.HasGrossTicks ? "" : CsvNumber(mt.GrossTicks),
+                    mt == null || !mt.HasNetPnlDollars ? "" : mt.NetPnlDollars.ToString("F2", CultureInfo.InvariantCulture),
+                    mt == null || String.IsNullOrEmpty(mt.ExitMode) ? "" : CsvText(mt.ExitMode));
             }
             return csv.ToString();
+        }
+
+        private Dictionary<int, ManualTradeAnnotation> LoadManualTrades(
+            out List<ManualTradeRecord> matchedTrades, out string sourceFile)
+        {
+            matchedTrades = new List<ManualTradeRecord>();
+            sourceFile = "";
+            var byBar = new Dictionary<int, ManualTradeAnnotation>();
+            if (m_SnapshotsByBar.Count == 0) return byBar;
+
+            string contract = Bars == null || Bars.Info == null ? "" : (Bars.Info.Name ?? "").Trim();
+            List<string> candidates = new List<string>();
+            if (!String.IsNullOrWhiteSpace(ManualTradeFile))
+            {
+                if (File.Exists(ManualTradeFile)) candidates.Add(ManualTradeFile);
+            }
+            else if (!String.IsNullOrWhiteSpace(ManualTradeDirectory) && Directory.Exists(ManualTradeDirectory))
+            {
+                try
+                {
+                    string[] files = Directory.GetFiles(ManualTradeDirectory, "ManualTrades_*.csv");
+                    Array.Sort(files, delegate(string left, string right) {
+                        int byWrite = File.GetLastWriteTimeUtc(right).CompareTo(File.GetLastWriteTimeUtc(left));
+                        return byWrite != 0 ? byWrite : String.CompareOrdinal(right, left);
+                    });
+                    candidates.AddRange(files);
+                }
+                catch (Exception error)
+                {
+                    Output.WriteLine("Range Bar Diagnostic: manual trade scan failed: " + error.Message);
+                    return byBar;
+                }
+            }
+
+            if (candidates.Count == 0) return byBar;
+
+            // Index snapshots by timestamp for fast exact matching on large charts.
+            var byTime = new Dictionary<DateTime, List<DiagnosticSnapshot>>();
+            int maxBarNumber = Int32.MinValue;
+            foreach (KeyValuePair<int, DiagnosticSnapshot> entry in m_SnapshotsByBar)
+            {
+                DiagnosticSnapshot s = entry.Value;
+                if (s.BarNumber > maxBarNumber) maxBarNumber = s.BarNumber;
+                List<DiagnosticSnapshot> bucket;
+                if (!byTime.TryGetValue(s.Time, out bucket))
+                {
+                    bucket = new List<DiagnosticSnapshot>();
+                    byTime[s.Time] = bucket;
+                }
+                bucket.Add(s);
+            }
+
+            bool explicitFile = !String.IsNullOrWhiteSpace(ManualTradeFile);
+            for (int fileIdx = 0; fileIdx < candidates.Count; fileIdx++)
+            {
+                string path = candidates[fileIdx];
+                List<ManualTradeRecord> parsed = ParseManualTradeFile(path);
+                if (parsed == null) continue;
+                if (parsed.Count == 0)
+                {
+                    // If the newest run was explicitly cleared (header-only CSV), do not resurrect stale runs.
+                    if (explicitFile || fileIdx == 0)
+                    {
+                        sourceFile = path;
+                        return byBar;
+                    }
+                    continue;
+                }
+
+                // Require contract match when known.
+                if (!String.IsNullOrEmpty(contract))
+                {
+                    bool anyContractMatch = false;
+                    foreach (ManualTradeRecord tr in parsed)
+                    {
+                        if (String.Equals(tr.Contract, contract, StringComparison.OrdinalIgnoreCase))
+                        {
+                            anyContractMatch = true;
+                            break;
+                        }
+                    }
+                    if (!anyContractMatch && !explicitFile) continue;
+                }
+
+                var matched = new List<ManualTradeRecord>();
+                foreach (ManualTradeRecord tr in parsed)
+                {
+                    if (!String.IsNullOrEmpty(contract) && !String.IsNullOrEmpty(tr.Contract) &&
+                        !String.Equals(tr.Contract, contract, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    int entryBarNum = MatchEntryBarNumber(tr, byTime);
+                    if (entryBarNum < 0) continue;
+                    tr.MatchedEntryBarNumber = entryBarNum;
+                    if (tr.HasExit)
+                        tr.MatchedExitBarNumber = MatchExitBarNumber(tr, entryBarNum, byTime);
+                    matched.Add(tr);
+                }
+
+                if (matched.Count > 0 || explicitFile)
+                {
+                    sourceFile = path;
+                    matchedTrades = matched;
+                    PopulateManualTradeAnnotations(matched, byBar, maxBarNumber);
+                    return byBar;
+                }
+            }
+
+            return byBar;
+        }
+
+        private List<ManualTradeRecord> ParseManualTradeFile(string path)
+        {
+            var results = new List<ManualTradeRecord>();
+            try
+            {
+                using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                using (var reader = new StreamReader(stream))
+                {
+                    string headerLine = reader.ReadLine();
+                    if (String.IsNullOrWhiteSpace(headerLine)) return results;
+                    List<string> headers = ParseCsvLine(headerLine);
+                    var col = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                    for (int i = 0; i < headers.Count; i++)
+                        col[headers[i].Trim()] = i;
+
+                    if (!col.ContainsKey("EntryTime") || !col.ContainsKey("EntryPrice") || !col.ContainsKey("Direction"))
+                        return null;
+
+                    int tradeId = 0;
+                    string line;
+                    while ((line = reader.ReadLine()) != null)
+                    {
+                        if (String.IsNullOrWhiteSpace(line)) continue;
+                        List<string> fields = ParseCsvLine(line);
+                        DateTime entryTime;
+                        double entryPrice, entryOpen, entryHigh, entryLow;
+                        if (!TryGetDateTime(fields, col, "EntryTime", out entryTime)) continue;
+                        if (!TryGetDouble(fields, col, "EntryPrice", out entryPrice)) continue;
+                        if (!TryGetDouble(fields, col, "EntryOpen", out entryOpen)) entryOpen = entryPrice;
+                        if (!TryGetDouble(fields, col, "EntryHigh", out entryHigh)) entryHigh = entryPrice;
+                        if (!TryGetDouble(fields, col, "EntryLow", out entryLow)) entryLow = entryPrice;
+
+                        tradeId++;
+                        var rec = new ManualTradeRecord();
+                        rec.TradeId = tradeId;
+                        rec.Contract = GetField(fields, col, "Contract").Trim();
+                        rec.Direction = GetField(fields, col, "Direction").Trim();
+                        rec.Status = GetField(fields, col, "Status").Trim();
+                        int entryIdx;
+                        rec.EntryBarIndex = TryGetInt(fields, col, "EntryBarIndex", out entryIdx) ? entryIdx : -1;
+                        rec.EntryTime = entryTime;
+                        rec.EntryPrice = entryPrice;
+                        rec.EntryOpen = entryOpen;
+                        rec.EntryHigh = entryHigh;
+                        rec.EntryLow = entryLow;
+                        rec.ExitMode = GetField(fields, col, "ExitMode").Trim();
+
+                        DateTime exitTime;
+                        double exitPrice;
+                        int exitIdx;
+                        if (TryGetDateTime(fields, col, "ExitTime", out exitTime) &&
+                            TryGetDouble(fields, col, "ExitPrice", out exitPrice))
+                        {
+                            rec.HasExit = true;
+                            rec.ExitTime = exitTime;
+                            rec.ExitPrice = exitPrice;
+                            rec.ExitBarIndex = TryGetInt(fields, col, "ExitBarIndex", out exitIdx) ? exitIdx : -1;
+                            rec.ExitReason = GetField(fields, col, "ExitReason").Trim();
+                        }
+
+                        double grossTicks;
+                        if (TryGetDouble(fields, col, "GrossTicks", out grossTicks))
+                        {
+                            rec.HasGrossTicks = true;
+                            rec.GrossTicks = grossTicks;
+                        }
+                        double netPnl;
+                        if (TryGetDouble(fields, col, "NetPnlDollars", out netPnl))
+                        {
+                            rec.HasNetPnlDollars = true;
+                            rec.NetPnlDollars = netPnl;
+                        }
+                        results.Add(rec);
+                    }
+                }
+            }
+            catch (Exception error)
+            {
+                Output.WriteLine("Range Bar Diagnostic: could not read manual trade file " + path + ": " + error.Message);
+                return null;
+            }
+            return results;
+        }
+
+        private int MatchEntryBarNumber(ManualTradeRecord trade, Dictionary<DateTime, List<DiagnosticSnapshot>> byTime)
+        {
+            List<DiagnosticSnapshot> bucket;
+            if (!byTime.TryGetValue(trade.EntryTime, out bucket)) return -1;
+
+            const double eps = 1e-4;
+            DiagnosticSnapshot best = null;
+            int bestIndexDelta = Int32.MaxValue;
+            int expectedBar = trade.EntryBarIndex >= 0 ? trade.EntryBarIndex + 1 : -1;
+            foreach (DiagnosticSnapshot s in bucket)
+            {
+                if (Math.Abs(s.Close - trade.EntryPrice) > eps ||
+                    Math.Abs(s.Open - trade.EntryOpen) > eps ||
+                    Math.Abs(s.High - trade.EntryHigh) > eps ||
+                    Math.Abs(s.Low - trade.EntryLow) > eps)
+                    continue;
+                int delta = expectedBar >= 0 ? Math.Abs(s.BarNumber - expectedBar) : 0;
+                if (best == null || delta < bestIndexDelta ||
+                    (delta == bestIndexDelta && s.BarNumber < best.BarNumber))
+                {
+                    best = s;
+                    bestIndexDelta = delta;
+                }
+            }
+            return best == null ? -1 : best.BarNumber;
+        }
+
+        private int MatchExitBarNumber(ManualTradeRecord trade, int entryBarNumber,
+                                       Dictionary<DateTime, List<DiagnosticSnapshot>> byTime)
+        {
+            if (trade.EntryBarIndex >= 0 && trade.ExitBarIndex >= trade.EntryBarIndex)
+            {
+                int expectedExitBar = entryBarNumber + (trade.ExitBarIndex - trade.EntryBarIndex);
+                DiagnosticSnapshot exact;
+                if (m_SnapshotsByBar.TryGetValue(expectedExitBar, out exact) && exact.Time == trade.ExitTime)
+                    return expectedExitBar;
+            }
+
+            List<DiagnosticSnapshot> bucket;
+            if (!byTime.TryGetValue(trade.ExitTime, out bucket)) return -1;
+
+            int expected = (trade.EntryBarIndex >= 0 && trade.ExitBarIndex >= trade.EntryBarIndex)
+                ? entryBarNumber + (trade.ExitBarIndex - trade.EntryBarIndex)
+                : entryBarNumber;
+            DiagnosticSnapshot best = null;
+            int bestDelta = Int32.MaxValue;
+            foreach (DiagnosticSnapshot s in bucket)
+            {
+                if (s.BarNumber < entryBarNumber) continue;
+                int delta = Math.Abs(s.BarNumber - expected);
+                if (best == null || delta < bestDelta)
+                {
+                    best = s;
+                    bestDelta = delta;
+                }
+            }
+            return best == null ? -1 : best.BarNumber;
+        }
+
+        private void PopulateManualTradeAnnotations(List<ManualTradeRecord> trades,
+            Dictionary<int, ManualTradeAnnotation> byBar, int maxBarNumber)
+        {
+            foreach (ManualTradeRecord tr in trades)
+            {
+                int entryBar = tr.MatchedEntryBarNumber;
+                if (entryBar < 0) continue;
+                int exitBar = tr.MatchedExitBarNumber;
+                if (exitBar == entryBar)
+                {
+                    byBar[entryBar] = new ManualTradeAnnotation { Trade = tr, EventType = "ENTRY_EXIT" };
+                }
+                else if (exitBar > entryBar)
+                {
+                    byBar[entryBar] = new ManualTradeAnnotation { Trade = tr, EventType = "ENTRY" };
+                    for (int b = entryBar + 1; b < exitBar; b++)
+                    {
+                        if (m_SnapshotsByBar.ContainsKey(b))
+                            byBar[b] = new ManualTradeAnnotation { Trade = tr, EventType = "IN_TRADE" };
+                    }
+                    byBar[exitBar] = new ManualTradeAnnotation { Trade = tr, EventType = "EXIT" };
+                }
+                else
+                {
+                    byBar[entryBar] = new ManualTradeAnnotation { Trade = tr, EventType = "ENTRY" };
+                    if (String.Equals(tr.Status, "Open", StringComparison.OrdinalIgnoreCase))
+                    {
+                        for (int b = entryBar + 1; b <= maxBarNumber; b++)
+                        {
+                            if (m_SnapshotsByBar.ContainsKey(b) && !byBar.ContainsKey(b))
+                                byBar[b] = new ManualTradeAnnotation { Trade = tr, EventType = "IN_TRADE" };
+                        }
+                    }
+                }
+            }
+        }
+
+        private void AppendManualTradesSummary(StringBuilder text, List<DiagnosticSnapshot> rangeSnapshots,
+            List<ManualTradeRecord> allMatchedTrades, Dictionary<int, ManualTradeAnnotation> manualByBar,
+            string sourceFile)
+        {
+            text.AppendLine("MANUAL TRADES SUMMARY");
+            if (String.IsNullOrEmpty(sourceFile))
+            {
+                text.AppendLine("Source: NONE (no matching ManualTrades_*.csv found for this chart)");
+                text.AppendLine();
+                return;
+            }
+
+            text.AppendLine("Source: " + Path.GetFileName(sourceFile));
+            var inRangeIds = new HashSet<int>();
+            foreach (DiagnosticSnapshot s in rangeSnapshots)
+            {
+                ManualTradeAnnotation ann;
+                if (manualByBar.TryGetValue(s.BarNumber, out ann))
+                    inRangeIds.Add(ann.Trade.TradeId);
+            }
+
+            var inRangeTrades = new List<ManualTradeRecord>();
+            int closedCount = 0, openCount = 0, wins = 0, losses = 0;
+            double totalTicks = 0, totalDollars = 0;
+            foreach (ManualTradeRecord tr in allMatchedTrades)
+            {
+                if (!inRangeIds.Contains(tr.TradeId)) continue;
+                inRangeTrades.Add(tr);
+                if (tr.HasExit)
+                {
+                    closedCount++;
+                    if (tr.HasGrossTicks) totalTicks += tr.GrossTicks;
+                    if (tr.HasNetPnlDollars)
+                    {
+                        totalDollars += tr.NetPnlDollars;
+                        if (tr.NetPnlDollars > 0) wins++;
+                        else if (tr.NetPnlDollars < 0) losses++;
+                    }
+                }
+                else
+                {
+                    openCount++;
+                }
+            }
+
+            text.AppendFormat(CultureInfo.InvariantCulture,
+                "Matched in range: {0} trade(s) ({1} closed, {2} open/other; {3}W/{4}L; Gross {5:+0.##;-0.##;0}t; Net {6})\n",
+                inRangeTrades.Count, closedCount, openCount, wins, losses, totalTicks,
+                FormatSignedDollars(totalDollars));
+
+            foreach (ManualTradeRecord tr in inRangeTrades)
+            {
+                DiagnosticSnapshot entrySnap;
+                string entryContext = "";
+                if (m_SnapshotsByBar.TryGetValue(tr.MatchedEntryBarNumber, out entrySnap))
+                {
+                    entryContext = string.Format(CultureInfo.InvariantCulture,
+                        " | Entry 8/24 sep {0:F1}t, slopes {1:F1}°/{2:F1}°",
+                        entrySnap.Separation824, entrySnap.FastSlope, entrySnap.SlowSlope);
+                }
+
+                if (tr.HasExit)
+                {
+                    string exitBarText = tr.MatchedExitBarNumber >= 0
+                        ? tr.MatchedExitBarNumber.ToString(CultureInfo.InvariantCulture)
+                        : "off-chart";
+                    text.AppendFormat(CultureInfo.InvariantCulture,
+                        "  #{0} [{1} | {2}] Entry bar {3} ({4:HH:mm:ss.fff}) @ {5:F2} -> Exit bar {6} ({7:HH:mm:ss.fff}) @ {8:F2} | {9:+0.##;-0.##;0}t ({10}) | {11}{12}\n",
+                        tr.TradeId, tr.Direction, tr.Status, tr.MatchedEntryBarNumber, tr.EntryTime, tr.EntryPrice,
+                        exitBarText, tr.ExitTime, tr.ExitPrice,
+                        tr.HasGrossTicks ? tr.GrossTicks : 0,
+                        tr.HasNetPnlDollars ? FormatSignedDollars(tr.NetPnlDollars) : "N/A",
+                        tr.ExitReason, entryContext);
+                }
+                else
+                {
+                    text.AppendFormat(CultureInfo.InvariantCulture,
+                        "  #{0} [{1} | {2}] Entry bar {3} ({4:HH:mm:ss.fff}) @ {5:F2} | {6}{7}\n",
+                        tr.TradeId, tr.Direction, tr.Status, tr.MatchedEntryBarNumber, tr.EntryTime, tr.EntryPrice,
+                        tr.ExitMode, entryContext);
+                }
+            }
+            text.AppendLine();
+        }
+
+        private static string FormatManualTradeBarLine(ManualTradeAnnotation ann)
+        {
+            ManualTradeRecord tr = ann.Trade;
+            if (tr.HasExit)
+            {
+                return string.Format(CultureInfo.InvariantCulture,
+                    "Manual Trade: #{0} {1} {2} @ {3:F2} -> {4:F2} ({5:+0.##;-0.##;0}t, {6}, {7})",
+                    tr.TradeId, tr.Direction.ToUpperInvariant(), ann.EventType,
+                    tr.EntryPrice, tr.ExitPrice,
+                    tr.HasGrossTicks ? tr.GrossTicks : 0,
+                    tr.HasNetPnlDollars ? FormatSignedDollars(tr.NetPnlDollars) : "N/A",
+                    tr.ExitReason);
+            }
+            return string.Format(CultureInfo.InvariantCulture,
+                "Manual Trade: #{0} {1} {2} @ {3:F2} ({4}, {5})",
+                tr.TradeId, tr.Direction.ToUpperInvariant(), ann.EventType,
+                tr.EntryPrice, tr.Status, tr.ExitMode);
+        }
+
+        private static string FormatSignedDollars(double value)
+        {
+            return (value < 0 ? "-$" : value > 0 ? "+$" : "$") +
+                Math.Abs(value).ToString("F2", CultureInfo.InvariantCulture);
+        }
+
+        private static List<string> ParseCsvLine(string line)
+        {
+            var fields = new List<string>();
+            var current = new StringBuilder();
+            bool inQuotes = false;
+            for (int i = 0; i < line.Length; i++)
+            {
+                char ch = line[i];
+                if (inQuotes)
+                {
+                    if (ch == '"')
+                    {
+                        if (i + 1 < line.Length && line[i + 1] == '"')
+                        {
+                            current.Append('"');
+                            i++;
+                        }
+                        else
+                        {
+                            inQuotes = false;
+                        }
+                    }
+                    else
+                    {
+                        current.Append(ch);
+                    }
+                }
+                else
+                {
+                    if (ch == ',')
+                    {
+                        fields.Add(current.ToString());
+                        current.Length = 0;
+                    }
+                    else if (ch == '"' && current.Length == 0)
+                    {
+                        inQuotes = true;
+                    }
+                    else
+                    {
+                        current.Append(ch);
+                    }
+                }
+            }
+            fields.Add(current.ToString());
+            return fields;
+        }
+
+        private static string GetField(List<string> fields, Dictionary<string, int> col, string name)
+        {
+            int index;
+            if (!col.TryGetValue(name, out index) || index < 0 || index >= fields.Count) return "";
+            return fields[index] ?? "";
+        }
+
+        private static bool TryGetDouble(List<string> fields, Dictionary<string, int> col, string name, out double value)
+        {
+            return Double.TryParse(GetField(fields, col, name).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+        }
+
+        private static bool TryGetInt(List<string> fields, Dictionary<string, int> col, string name, out int value)
+        {
+            return Int32.TryParse(GetField(fields, col, name).Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
+        }
+
+        private static bool TryGetDateTime(List<string> fields, Dictionary<string, int> col, string name, out DateTime value)
+        {
+            string raw = GetField(fields, col, name).Trim();
+            if (DateTime.TryParseExact(raw, "yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture, DateTimeStyles.None, out value))
+                return true;
+            return DateTime.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.None, out value);
         }
 
         private class ForwardOutcome
@@ -1727,6 +2282,7 @@ namespace PowerLanguage.Indicator
                 return;
             }
             m_ActiveRangeExportPath = ExportRangeReport(m_ActiveRangeSnapshots,
+                m_ActiveRangeManualByBar, m_ActiveRangeManualSource,
                 m_NotesText == null ? "" : m_NotesText.Text,
                 m_ActiveRangeExportPath);
             if (m_ActiveRangeExportPath.Length > 0 && m_DiagnosticText != null)
@@ -1740,6 +2296,8 @@ namespace PowerLanguage.Indicator
         private void ClearActiveRange()
         {
             m_ActiveRangeSnapshots = null;
+            m_ActiveRangeManualByBar = null;
+            m_ActiveRangeManualSource = "";
             m_ActiveRangeReport = "";
             m_ActiveRangeExportPath = "";
             if (m_NotesText != null)

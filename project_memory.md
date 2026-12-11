@@ -42,3 +42,10 @@ This document serves as a "Memory Bank" and Roadmap for the synchronized trading
 ## 3. High Performance Defaults
 - **Compiler**: Use **RELEASE** mode for all live/simulated action to ensure sub-millisecond responsiveness.
 - **Trading Hours**: Optimized for ES/MES (4-tick = 1 point) but configurable for MNQ/MYM.
+
+---
+
+## 4. Latest Research Checkpoint (2026-12-10)
+- **New Exploratory Indicator:** [RangeBarManualStyleLab.cs](RangeBarManualStyleLab.cs) — standalone preemptive MultiCharts .NET lab indicator implementing both the proven `8 EMA` 2-bar pullback and the refined orderly `24 EMA` first-pullback rules (compiled clean against MultiCharts `.NET 4.0`, verified at `78.5%` H1 / `75.0%` H2 WR, `+2.71t` net/trade in both halves).
+- See [docs/rangebar_breakout_pullback_checkpoint_2026_12_10.md](docs/rangebar_breakout_pullback_checkpoint_2026_12_10.md) for the `RangeBarDiagnostic` manual-trade ingestion update, the 139-trade audit, and the 7-tick `8/24` 100-bar range-breakout + pullback optimization (`66.0%` IS / `66.7%` blind OOS WR, `PF 1.34 / 1.30`).
+- See [docs/manual_style_playbook.md](docs/manual_style_playbook.md) for the living **Visual Calibration Playbook** capturing every clip-by-clip refinement, eyeball audit, and verified indicator blueprint.

@@ -54,8 +54,9 @@ class DiagnosticProgram
     static Dictionary<string,string> Row(string csv)
     {
         var lines=csv.Trim().Split('\n');var h=lines[0].Trim().Split(',');var v=lines[1].Trim().Split(',');
-        Check(h.Length==63 && v.Length==63,"CSV column alignment");
+        Check(h.Length==73 && v.Length==73,"CSV column alignment");
         Check(h[47]=="TargetStopResult","Existing CSV column order retained");
+        Check(h[62]=="Selective824DirectionalRsi" && h[63]=="ManualTradeId" && h[72]=="ManualTradeExitMode","Manual trade columns appended");
         var r=new Dictionary<string,string>();for(int i=0;i<h.Length;i++)r[h[i]]=v[i];return r;
     }
     static void Warm(DiagnosticStudy d,Context c,bool falling)
@@ -118,7 +119,62 @@ class DiagnosticProgram
         foreach(int source in new int[]{8,24})
         {x=Sample(source,false);study=new DiagnosticStudy(x);study.Selective824MinimumCurrent8SlopeDegrees=46;study.Start();Warm(study,x,false);study.Update();row=Row(study.Csv());
          Check(row["Selective824Signal"]=="0","Current fast slope required for both sources");}
+        TestManualTradeOverlay(folder);
         Console.WriteLine("PASS: "+checks+" full diagnostic/export checks");
+    }
+    static void TestManualTradeOverlay(string folder)
+    {
+        string manualDir=Path.Combine(folder,"manual_trades_test");
+        Directory.CreateDirectory(manualDir);
+        var c=Sample(8,false);var d=new DiagnosticStudy(c);
+        d.ExportDirectory=folder;
+        d.ManualTradeDirectory=manualDir;
+        d.Start();
+        DateTime t0=new DateTime(2026,12,9,17,45,0,500);
+        // Capture 5 bars: bar 10..14; trade 1 enters bar 11 (Short), exits bar 13; trade 2 enters bar 14 (Long, Open)
+        for(int k=0;k<5;k++)
+        {
+            c.Bars.CurrentBar=10+k;
+            c.Bars.Time[0]=t0.AddSeconds(k*10);
+            c.Bars.Open[0]=7200-k;c.Bars.High[0]=7201-k;c.Bars.Low[0]=7199-k;c.Bars.Close[0]=7199.5-k;
+            d.Update();
+        }
+        string csvFile=Path.Combine(manualDir,"ManualTrades_2026-12-09_174500_test.csv");
+        File.WriteAllText(csvFile,
+            "Contract,Direction,Status,EntryBarIndex,EntryTime,EntrySessionDate,EntryPrice,EntryOpen,EntryHigh,EntryLow,RangeTicks,TickSize,Contracts,RoundTripCostDollars,ExitMode,ExitBarIndex,ExitTime,ExitSessionDate,ExitPrice,ExitReason,GrossTicks,NetPnlDollars\r\n"+
+            "\"MESZ26\",Short,Closed,10,2026-12-09 17:45:10.500,2026-12-09,7198.5,7199,7200,7198,8,0.25,1,0,Profitable opposite-color close,12,2026-12-09 17:45:30.500,2026-12-09,7196,\"profitable opposite-color close\",10,12.50\r\n"+
+            "\"MESZ26\",Long,Open,13,2026-12-09 17:45:40.500,2026-12-09,7195.5,7196,7197,7195,8,0.25,1,0,One-range target,,,,,,,\r\n");
+
+        string report=d.Range(t0,t0.AddSeconds(40),true);
+        Check(report.Contains("MANUAL TRADES SUMMARY"),"Manual trades summary header");
+        Check(report.Contains("Matched in range: 2 trade(s) (1 closed, 1 open/other; 1W/0L; Gross +10t; Net +$12.50)"),"Manual trades summary tally");
+        Check(report.Contains("#1 [Short | Closed] Entry bar 11"),"Closed trade matched to bar 11");
+        Check(report.Contains("-> Exit bar 13"),"Closed trade exit matched to bar 13");
+        Check(report.Contains("#2 [Long | Open] Entry bar 14"),"Open trade matched to bar 14");
+
+        var csvLines=d.Csv().Trim().Split('\n');
+        var headers=csvLines[0].Trim().Split(',');
+        int idIdx=Array.IndexOf(headers,"ManualTradeId"),evIdx=Array.IndexOf(headers,"ManualTradeEvent"),
+            dirIdx=Array.IndexOf(headers,"ManualTradeDirection"),pnlIdx=Array.IndexOf(headers,"ManualTradeNetPnlDollars"),
+            barIdx=Array.IndexOf(headers,"BarNumber");
+        var eventsByBar=new Dictionary<string,string>();
+        for(int i=1;i<csvLines.Length;i++)
+        {
+            var cols=csvLines[i].Trim().Split(',');
+            eventsByBar[cols[barIdx]]=cols[idIdx]+":"+cols[evIdx]+":"+cols[dirIdx]+":"+cols[pnlIdx];
+        }
+        Check(eventsByBar["10"]==":::","Bar 10 flat");
+        Check(eventsByBar["11"]=="1:ENTRY:Short:12.50","Bar 11 trade 1 entry");
+        Check(eventsByBar["12"]=="1:IN_TRADE:Short:12.50","Bar 12 trade 1 in_trade");
+        Check(eventsByBar["13"]=="1:EXIT:Short:12.50","Bar 13 trade 1 exit");
+        Check(eventsByBar["14"]=="2:ENTRY:Long:","Bar 14 trade 2 open entry");
+
+        // Header-only newest CSV (all trades deleted) must NOT fall back to older file
+        System.Threading.Thread.Sleep(50);
+        string clearedFile=Path.Combine(manualDir,"ManualTrades_2026-12-09_175000_cleared.csv");
+        File.WriteAllText(clearedFile,"Contract,Direction,Status,EntryBarIndex,EntryTime,EntrySessionDate,EntryPrice,EntryOpen,EntryHigh,EntryLow,RangeTicks,TickSize,Contracts,RoundTripCostDollars,ExitMode,ExitBarIndex,ExitTime,ExitSessionDate,ExitPrice,ExitReason,GrossTicks,NetPnlDollars\r\n");
+        string clearedReport=d.Range(t0,t0.AddSeconds(40),true);
+        Check(clearedReport.Contains("Matched in range: 0 trade(s)"),"Cleared newest file suppresses stale runs");
     }
     static void Main(string[] args)
     {
