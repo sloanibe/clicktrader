@@ -15,14 +15,19 @@ namespace PowerLanguage.Indicator
     // RangeBarEma8Labeler (Interactive 8 EMA Pullback Feedback & Training Tool)
     //
     // Automatically marks candidate 2-opposite-bar 8 EMA pullback setups across
-    // the entire loaded chart so you can grade them with one click:
+    // the entire loaded chart with sequential ID boxes (1, 2, 3, ...):
+    //   Gold = UNGRADED   Green = GOOD   Red = BAD   Cyan = MISSED
+    //
+    // Grade either in chat by referencing box IDs (then Alt+R + Click to sync),
+    // or directly on the chart:
     //   Hold Alt+A + Left-Click near candidate -> mark GOOD (Green)
     //   Hold Alt+S + Left-Click near candidate -> mark BAD  (Red)
     //   Hold Alt+D + Left-Click on any bar     -> mark MISSED (Cyan)
     //   Hold Alt+U + Left-Click near mark      -> undo grade / remove MISSED
+    //   Hold Alt+R + Left-Click anywhere       -> reload grades/boxes edited in CSV/chat
     //
     // Saves automatically to C:\rangebar_diagnostics\ema8_feedback\Ema8Feedback_<Contract>.csv
-    // and reloads your prior grades automatically whenever the chart recalculates.
+    // and reloads your prior grades & IDs automatically whenever the chart recalculates.
     // Purely visual/exploratory — does not submit orders.
     [SameAsSymbol(true)]
     [RecoverDrawings(false)]
@@ -63,6 +68,7 @@ namespace PowerLanguage.Indicator
         private int m_FirstCompletedBar;
         private int m_LastCompletedBar;
         private bool m_InitialExportDone;
+        private int m_NextId;
         private string m_LastActionText;
 
         private readonly List<Ema8BarSnap> m_RollingHistory = new List<Ema8BarSnap>();
@@ -128,7 +134,8 @@ namespace PowerLanguage.Indicator
             m_FirstCompletedBar = Int32.MaxValue;
             m_LastCompletedBar = -1;
             m_InitialExportDone = false;
-            m_LastActionText = "Ready — hold Alt+A=Good, Alt+S=Bad, Alt+D=Missed, Alt+U=Undo + Left-Click";
+            m_NextId = 1;
+            m_LastActionText = "Ready — reference box # in chat (Alt+R+Click to sync) or Alt+A/S/D/U+Click";
 
             LoadExistingGrades();
             PublishDrawings();
@@ -165,12 +172,15 @@ namespace PowerLanguage.Indicator
                 Ema8LabelEntry entry = BuildEntryFromSnap(snap, eval.Direction, eval, Ema8EntrySource.AutoCandidate);
                 if (hasSaved)
                 {
+                    entry.Id = saved.Id;
                     entry.Label = saved.Label;
+                    entry.Notes = saved.Notes;
                     entry.UpdatedAt = saved.UpdatedAt;
                 }
+                if (entry.Id <= 0) entry.Id = AllocateNextId();
                 m_EntriesByBar[barIndex] = entry;
             }
-            else if (hasSaved && saved.Label != Ema8LabelState.Ungraded)
+            else if (hasSaved && (saved.Label != Ema8LabelState.Ungraded || saved.Source == Ema8EntrySource.UserMissed))
             {
                 // Preserve previously saved MISSED marks (or prior GOOD/BAD marks if inputs tightened)
                 int dir = saved.Direction != 0 ? saved.Direction : eval.DefaultDirection;
@@ -179,13 +189,16 @@ namespace PowerLanguage.Indicator
                     ? Ema8EntrySource.UserMissed
                     : Ema8EntrySource.AutoCandidate;
                 Ema8LabelEntry entry = BuildEntryFromSnap(snap, dir, features, src);
+                entry.Id = saved.Id > 0 ? saved.Id : AllocateNextId();
                 entry.Label = saved.Label;
+                entry.Notes = saved.Notes;
                 entry.UpdatedAt = saved.UpdatedAt;
                 m_EntriesByBar[barIndex] = entry;
             }
 
             if (Bars.LastBarOnChart)
             {
+                EnsureAllIdsAssigned();
                 PublishDrawings();
                 if (!m_InitialExportDone)
                 {
@@ -216,9 +229,16 @@ namespace PowerLanguage.Indicator
             bool keyBad = IsHeld(arg.keys, Keys.S);
             bool keyMissed = IsHeld(arg.keys, Keys.D);
             bool keyUndo = IsHeld(arg.keys, Keys.U);
+            bool keyReload = IsHeld(arg.keys, Keys.R);
 
-            int heldCount = (keyGood ? 1 : 0) + (keyBad ? 1 : 0) + (keyMissed ? 1 : 0) + (keyUndo ? 1 : 0);
+            int heldCount = (keyGood ? 1 : 0) + (keyBad ? 1 : 0) + (keyMissed ? 1 : 0) + (keyUndo ? 1 : 0) + (keyReload ? 1 : 0);
             if (heldCount != 1) return;
+
+            if (keyReload)
+            {
+                ReloadGradesFromCsvLive();
+                return;
+            }
 
             if (arg.data_number != ExecInfo.BaseDataNumber) return;
 
@@ -253,26 +273,26 @@ namespace PowerLanguage.Indicator
             {
                 target.Label = Ema8LabelState.Good;
                 target.UpdatedAt = DateTime.Now;
-                m_LastActionText = ts + " " + dirStr + " -> GOOD";
+                m_LastActionText = "#" + target.Id + " (" + ts + " " + dirStr + ") -> GOOD";
             }
             else if (keyBad)
             {
                 target.Label = Ema8LabelState.Bad;
                 target.UpdatedAt = DateTime.Now;
-                m_LastActionText = ts + " " + dirStr + " -> BAD";
+                m_LastActionText = "#" + target.Id + " (" + ts + " " + dirStr + ") -> BAD";
             }
             else if (keyUndo)
             {
                 if (target.Source == Ema8EntrySource.UserMissed)
                 {
                     m_EntriesByBar.Remove(target.BarIndex);
-                    m_LastActionText = ts + " " + dirStr + " -> REMOVED MISSED";
+                    m_LastActionText = "#" + target.Id + " (" + ts + " " + dirStr + ") -> REMOVED MISSED";
                 }
                 else
                 {
                     target.Label = Ema8LabelState.Ungraded;
                     target.UpdatedAt = DateTime.Now;
-                    m_LastActionText = ts + " " + dirStr + " -> UNGRADED";
+                    m_LastActionText = "#" + target.Id + " (" + ts + " " + dirStr + ") -> UNGRADED";
                 }
             }
 
@@ -307,13 +327,92 @@ namespace PowerLanguage.Indicator
                 : new Ema8CandidateEval();
 
             Ema8LabelEntry entry = BuildEntryFromSnap(bar, dir, features, Ema8EntrySource.UserMissed);
+            entry.Id = AllocateNextId();
             entry.Label = Ema8LabelState.Missed;
             entry.UpdatedAt = DateTime.Now;
             m_EntriesByBar[bar.BarIndex] = entry;
 
-            m_LastActionText = bar.Time.ToString("MM/dd HH:mm:ss", CultureInfo.InvariantCulture) +
-                               (dir > 0 ? " L" : " S") + " -> ADDED MISSED";
+            m_LastActionText = "#" + entry.Id + " (" + bar.Time.ToString("MM/dd HH:mm:ss", CultureInfo.InvariantCulture) +
+                               (dir > 0 ? " L" : " S") + ") -> ADDED MISSED";
             SaveFeedbackCsv(true);
+            PublishDrawings();
+        }
+
+        private int AllocateNextId()
+        {
+            int id = m_NextId;
+            m_NextId++;
+            return id;
+        }
+
+        private void EnsureAllIdsAssigned()
+        {
+            int maxExisting = 0;
+            foreach (Ema8LabelEntry e in m_EntriesByBar.Values)
+                if (e.Id > maxExisting) maxExisting = e.Id;
+            if (m_NextId <= maxExisting) m_NextId = maxExisting + 1;
+
+            List<Ema8LabelEntry> missing = new List<Ema8LabelEntry>();
+            foreach (Ema8LabelEntry e in m_EntriesByBar.Values)
+                if (e.Id <= 0) missing.Add(e);
+            if (missing.Count == 0) return;
+
+            missing.Sort(delegate(Ema8LabelEntry a, Ema8LabelEntry b) { return a.BarIndex.CompareTo(b.BarIndex); });
+            for (int i = 0; i < missing.Count; i++)
+                missing[i].Id = AllocateNextId();
+        }
+
+        private void ReloadGradesFromCsvLive()
+        {
+            m_SavedGrades.Clear();
+            LoadExistingGrades();
+
+            // Build fingerprint -> barIndex lookup across all completed chart bars so chat-added MISSED bars attach cleanly
+            Dictionary<string, int> fpToBar = new Dictionary<string, int>(m_CompletedBars.Count);
+            foreach (Ema8BarSnap s in m_CompletedBars.Values)
+                fpToBar[MakeFingerprint(s.Time, s.Open, s.High, s.Low, s.Close)] = s.BarIndex;
+
+            int updated = 0;
+            int added = 0;
+            foreach (KeyValuePair<string, PersistedGrade> kv in m_SavedGrades)
+            {
+                int barIndex;
+                if (!fpToBar.TryGetValue(kv.Key, out barIndex)) continue;
+                PersistedGrade pg = kv.Value;
+
+                Ema8LabelEntry existing;
+                if (m_EntriesByBar.TryGetValue(barIndex, out existing))
+                {
+                    if (existing.Label != pg.Label || existing.Notes != pg.Notes || (pg.Id > 0 && existing.Id != pg.Id))
+                    {
+                        if (pg.Id > 0) existing.Id = pg.Id;
+                        existing.Label = pg.Label;
+                        existing.Notes = pg.Notes;
+                        existing.UpdatedAt = pg.UpdatedAt;
+                        updated++;
+                    }
+                }
+                else if (pg.Label != Ema8LabelState.Ungraded || pg.Source == Ema8EntrySource.UserMissed)
+                {
+                    Ema8BarSnap bar = m_CompletedBars[barIndex];
+                    List<Ema8BarSnap> window = BuildWindowEndingAt(barIndex, 130);
+                    int dir = pg.Direction != 0 ? pg.Direction : (bar.Ema8 >= bar.Ema24 ? 1 : -1);
+                    Ema8CandidateEval features = window.Count > 0
+                        ? RangeBarEma8LabelerEngine.ComputeFeatures(window, window.Count - 1, dir, m_TickSize)
+                        : new Ema8CandidateEval();
+                    Ema8LabelEntry entry = BuildEntryFromSnap(bar, dir, features, pg.Source);
+                    entry.Id = pg.Id > 0 ? pg.Id : AllocateNextId();
+                    entry.Label = pg.Label;
+                    entry.Notes = pg.Notes;
+                    entry.UpdatedAt = pg.UpdatedAt;
+                    m_EntriesByBar[barIndex] = entry;
+                    added++;
+                }
+            }
+
+            EnsureAllIdsAssigned();
+            m_LastActionText = "Synced from CSV: " + updated + " updated, " + added + " added";
+            Output.WriteLine("RangeBarEma8Labeler: " + m_LastActionText);
             PublishDrawings();
         }
 
@@ -496,7 +595,7 @@ namespace PowerLanguage.Indicator
                     Dictionary<string, int> map = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
                     for (int i = 0; i < cols.Length; i++) map[cols[i].Trim()] = i;
 
-                    int iTime, iDir, iLbl, iSrc, iO, iH, iL, iC, iUpd;
+                    int iTime, iDir, iLbl, iSrc, iO, iH, iL, iC, iUpd, iId, iNotes;
                     if (!map.TryGetValue("Time", out iTime) ||
                         !map.TryGetValue("Direction", out iDir) ||
                         !map.TryGetValue("Label", out iLbl) ||
@@ -507,8 +606,11 @@ namespace PowerLanguage.Indicator
                         !map.TryGetValue("Close", out iC))
                         return;
                     if (!map.TryGetValue("UpdatedAt", out iUpd)) iUpd = -1;
+                    if (!map.TryGetValue("Id", out iId)) iId = -1;
+                    if (!map.TryGetValue("Notes", out iNotes)) iNotes = -1;
 
                     int loadedGraded = 0;
+                    int maxId = 0;
                     string line;
                     while ((line = sr.ReadLine()) != null)
                     {
@@ -517,7 +619,16 @@ namespace PowerLanguage.Indicator
                         if (p.Length <= Math.Max(iC, Math.Max(iLbl, iSrc))) continue;
 
                         Ema8LabelState lbl = ParseLabel(p[iLbl]);
-                        if (lbl == Ema8LabelState.Ungraded) continue;
+                        int parsedId = 0;
+                        if (iId >= 0 && iId < p.Length)
+                            int.TryParse(p[iId].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out parsedId);
+                        if (parsedId > maxId) maxId = parsedId;
+
+                        Ema8EntrySource src = p[iSrc].Trim().Equals("UserMissed", StringComparison.OrdinalIgnoreCase)
+                            ? Ema8EntrySource.UserMissed
+                            : Ema8EntrySource.AutoCandidate;
+
+                        if (lbl == Ema8LabelState.Ungraded && parsedId <= 0 && src != Ema8EntrySource.UserMissed) continue;
 
                         DateTime t;
                         double o, h, l, c;
@@ -528,17 +639,19 @@ namespace PowerLanguage.Indicator
                         if (!double.TryParse(p[iC], NumberStyles.Float, CultureInfo.InvariantCulture, out c)) continue;
 
                         PersistedGrade pg = new PersistedGrade();
+                        pg.Id = parsedId;
                         pg.Label = lbl;
                         pg.Direction = p[iDir].Trim().Equals("Long", StringComparison.OrdinalIgnoreCase) ? 1 : -1;
-                        pg.Source = p[iSrc].Trim().Equals("UserMissed", StringComparison.OrdinalIgnoreCase)
-                            ? Ema8EntrySource.UserMissed
-                            : Ema8EntrySource.AutoCandidate;
+                        pg.Source = src;
                         if (iUpd >= 0 && iUpd < p.Length)
                             DateTime.TryParse(p[iUpd], CultureInfo.InvariantCulture, DateTimeStyles.None, out pg.UpdatedAt);
+                        if (iNotes >= 0 && iNotes < p.Length)
+                            pg.Notes = p[iNotes].Trim();
 
                         m_SavedGrades[MakeFingerprint(t, o, h, l, c)] = pg;
-                        loadedGraded++;
+                        if (lbl != Ema8LabelState.Ungraded) loadedGraded++;
                     }
+                    if (maxId >= m_NextId) m_NextId = maxId + 1;
                     if (loadedGraded > 0)
                     {
                         Output.WriteLine("RangeBarEma8Labeler: reloaded " + loadedGraded + " prior grade(s) from " + m_CsvPath);
@@ -558,6 +671,7 @@ namespace PowerLanguage.Indicator
             string tmp = null;
             try
             {
+                EnsureAllIdsAssigned();
                 Directory.CreateDirectory(Path.GetDirectoryName(m_CsvPath));
                 List<Ema8LabelEntry> sorted = new List<Ema8LabelEntry>(m_EntriesByBar.Values);
                 sorted.Sort(delegate(Ema8LabelEntry a, Ema8LabelEntry b)
@@ -566,9 +680,9 @@ namespace PowerLanguage.Indicator
                 });
 
                 StringBuilder sb = new StringBuilder();
-                sb.AppendLine("Contract,BarIndex,Time,Direction,Label,Source,Open,High,Low,Close,RangeTicks," +
+                sb.AppendLine("Id,Contract,BarIndex,Time,Direction,Label,Source,Open,High,Low,Close,RangeTicks," +
                     "EMA8,EMA24,Slope8,Slope24,SepTicks,MaxSep6Ticks,Gap8Ticks,Pen8Ticks,OppBars," +
-                    "Box30Ticks,Box50Ticks,Box100Ticks,Run24Bars,BarDurationSec,UpdatedAt");
+                    "Box30Ticks,Box50Ticks,Box100Ticks,Run24Bars,BarDurationSec,UpdatedAt,Notes");
 
                 int cGood = 0, cBad = 0, cMissed = 0, cUngraded = 0;
                 for (int i = 0; i < sorted.Count; i++)
@@ -582,19 +696,20 @@ namespace PowerLanguage.Indicator
                     string upd = e.UpdatedAt == DateTime.MinValue
                         ? ""
                         : e.UpdatedAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+                    string safeNotes = SanitizeNotes(e.Notes);
 
                     sb.AppendFormat(CultureInfo.InvariantCulture,
-                        "{0},{1},{2:yyyy-MM-dd HH:mm:ss.fff},{3},{4},{5},{6:F4},{7:F4},{8:F4},{9:F4},{10:F2}," +
-                        "{11:F4},{12:F4},{13:F2},{14:F2},{15:F2},{16:F2},{17:F2},{18:F2},{19}," +
-                        "{20:F2},{21:F2},{22:F2},{23},{24:F2},{25}",
-                        m_ContractName, e.BarIndex, e.Time,
+                        "{0},{1},{2},{3:yyyy-MM-dd HH:mm:ss.fff},{4},{5},{6},{7:F4},{8:F4},{9:F4},{10:F4},{11:F2}," +
+                        "{12:F4},{13:F4},{14:F2},{15:F2},{16:F2},{17:F2},{18:F2},{19:F2},{20}," +
+                        "{21:F2},{22:F2},{23:F2},{24},{25:F2},{26},{27}",
+                        e.Id, m_ContractName, e.BarIndex, e.Time,
                         e.Direction > 0 ? "Long" : "Short",
                         FormatLabel(e.Label),
                         e.Source == Ema8EntrySource.UserMissed ? "UserMissed" : "AutoCandidate",
                         e.Open, e.High, e.Low, e.Close, e.RangeTicks,
                         e.Ema8, e.Ema24, e.Slope8, e.Slope24, e.SepTicks, e.MaxSep6Ticks,
                         e.Gap8Ticks, e.Pen8Ticks, e.OppBars,
-                        e.Box30Ticks, e.Box50Ticks, e.Box100Ticks, e.Run24Bars, e.BarDurationSec, upd);
+                        e.Box30Ticks, e.Box50Ticks, e.Box100Ticks, e.Run24Bars, e.BarDurationSec, upd, safeNotes);
                     sb.AppendLine();
                 }
 
@@ -619,6 +734,12 @@ namespace PowerLanguage.Indicator
                     catch { }
                 }
             }
+        }
+
+        private static string SanitizeNotes(string text)
+        {
+            if (String.IsNullOrEmpty(text)) return "";
+            return text.Replace(",", ";").Replace("\r", " ").Replace("\n", " ").Trim();
         }
 
         private static string FormatLabel(Ema8LabelState s)
@@ -674,6 +795,7 @@ namespace PowerLanguage.Indicator
                 if (!ShowUngraded && e.Label == Ema8LabelState.Ungraded) continue;
 
                 DrawMark dm = new DrawMark();
+                dm.Id = e.Id;
                 dm.BarIndex = e.BarIndex;
                 dm.Direction = e.Direction;
                 dm.Label = e.Label;
@@ -684,7 +806,7 @@ namespace PowerLanguage.Indicator
             }
 
             string hudLine1 = String.Format(
-                "EMA8 LABELER  |  GOOD: {0}   BAD: {1}   MISSED: {2}   LEFT: {3}   |   Alt+A=Good  Alt+S=Bad  Alt+D=Missed  Alt+U=Undo + Click",
+                "EMA8 LABELER  |  GOOD: {0}   BAD: {1}   MISSED: {2}   LEFT: {3}   |   Chat IDs + Alt+R=Sync   (or Alt+A/S/D/U+Click)",
                 cGood, cBad, cMissed, cLeft);
             m_Drawer.Publish(marks.ToArray(), ShowHud, hudLine1, m_LastActionText ?? "");
             if (m_Registered) ChartCustomDraw.ReDraw();
@@ -704,14 +826,17 @@ namespace PowerLanguage.Indicator
 
         private sealed class PersistedGrade
         {
+            public int Id;
             public Ema8LabelState Label;
             public int Direction;
             public Ema8EntrySource Source;
             public DateTime UpdatedAt;
+            public string Notes;
         }
 
         private sealed class DrawMark
         {
+            public int Id;
             public int BarIndex;
             public int Direction;
             public Ema8LabelState Label;
@@ -763,7 +888,7 @@ namespace PowerLanguage.Indicator
                     float leftClip = context.DrawRect.Left - 30f;
                     float rightClip = context.DrawRect.Right + 30f;
 
-                    using (Font badgeFont = new Font("Arial", 8.5f, FontStyle.Bold))
+                    using (Font badgeFont = new Font("Arial", 10.5f, FontStyle.Bold))
                     {
                         for (int i = 0; i < marks.Length; i++)
                         {
@@ -783,45 +908,48 @@ namespace PowerLanguage.Indicator
 
                             Color fillCol;
                             Color borderCol;
-                            string tag;
                             if (m.Label == Ema8LabelState.Good)
                             {
                                 fillCol = Color.FromArgb(0, 155, 0);
-                                borderCol = Color.FromArgb(0, 80, 0);
-                                tag = "OK";
+                                borderCol = Color.FromArgb(0, 75, 0);
                             }
                             else if (m.Label == Ema8LabelState.Bad)
                             {
                                 fillCol = Color.FromArgb(205, 25, 25);
-                                borderCol = Color.FromArgb(110, 0, 0);
-                                tag = "X";
+                                borderCol = Color.FromArgb(105, 0, 0);
                             }
                             else if (m.Label == Ema8LabelState.Missed)
                             {
-                                fillCol = Color.FromArgb(0, 145, 185);
-                                borderCol = Color.FromArgb(0, 75, 105);
-                                tag = "+";
+                                fillCol = Color.FromArgb(0, 145, 190);
+                                borderCol = Color.FromArgb(0, 70, 100);
                             }
                             else
                             {
-                                fillCol = Color.FromArgb(215, 150, 0);
-                                borderCol = Color.FromArgb(115, 75, 0);
-                                tag = "?";
+                                fillCol = Color.FromArgb(215, 145, 0);
+                                borderCol = Color.FromArgb(110, 70, 0);
                             }
+
+                            string tag = m.Id > 0 ? m.Id.ToString(CultureInfo.InvariantCulture) : "?";
 
                             DrawVerticalArrow(g, x, y, m.Direction > 0, fillCol, borderCol);
 
                             SizeF sz = g.MeasureString(tag, badgeFont);
-                            float bx = x - sz.Width * 0.5f - 2f;
-                            float by = m.Direction > 0 ? y + 13f : y - 13f - sz.Height - 2f;
-                            RectangleF box = new RectangleF(bx, by, sz.Width + 4f, sz.Height + 1f);
+                            float padX = 5f;
+                            float padY = 2.5f;
+                            float boxW = Math.Max(22f, sz.Width + padX * 2f);
+                            float boxH = sz.Height + padY * 2f;
+                            float bx = x - boxW * 0.5f;
+                            float by = m.Direction > 0 ? y + 14f : y - 14f - boxH;
+                            RectangleF box = new RectangleF(bx, by, boxW, boxH);
                             using (SolidBrush bg = new SolidBrush(fillCol))
-                            using (Pen pen = new Pen(borderCol, 1f))
+                            using (Pen pen = new Pen(borderCol, 1.5f))
                             using (SolidBrush fg = new SolidBrush(Color.White))
                             {
                                 g.FillRectangle(bg, box);
                                 g.DrawRectangle(pen, box.X, box.Y, box.Width, box.Height);
-                                g.DrawString(tag, badgeFont, fg, bx + 2f, by + 1f);
+                                float tx = bx + (boxW - sz.Width) * 0.5f;
+                                float ty = by + padY;
+                                g.DrawString(tag, badgeFont, fg, tx, ty);
                             }
                         }
                     }
@@ -946,11 +1074,13 @@ namespace PowerLanguage.Indicator
 
     internal sealed class Ema8LabelEntry
     {
+        public int Id;
         public int BarIndex;
         public DateTime Time;
         public int Direction;
         public Ema8LabelState Label;
         public Ema8EntrySource Source;
+        public string Notes;
         public double Open;
         public double High;
         public double Low;
