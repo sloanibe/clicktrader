@@ -28,9 +28,18 @@ Archive of all user-supplied training screenshots, annotated calibration clips, 
   - `review_nov02_122951_8ema_short.png` — Nov 2 `12:29:51` afternoon `8 EMA` short outside `06:30–11:00` morning window.
   - `review_24ema_curvefit_compare_flagged.png` & `review_24ema_curvefit_compare_unflagged.png` — Side-by-side nearly identical `24 EMA` bounces that exposed the `Min24SlopeRetentionPct = 40%` curve-fit spike.
 
-### 2. `marked_clips/` (8 Annotated Calibration Charts)
-- `clip01_markup.png` through `clip08_markup.png` — Annotated versions of Clips #1–#8 marking agreed entries and skips (full written log in [docs/manual_style_playbook.md](../docs/manual_style_playbook.md)).
+### 2. `marked_clips/` (8 Annotated Calibration Charts + Full Reviews & User Verdicts)
+Each markdown review embeds its marked-up chart (`clip01_markup.png` – `clip08_markup.png`), explains every marked `8 EMA` / `24 EMA` entry and skip, and records your exact final verdict and corrections from our `2026-12-10` full-day walkthrough:
+- [clip01_review.md](marked_clips/clip01_review.md) (`clip01_markup.png`) — Uptrend: take `1`, `3`, `4A` (clean 24 EMA), `5`; skip `2A/2B/4B` zig-zags.
+- [clip02_review.md](marked_clips/clip02_review.md) (`clip02_markup.png`) — Downtrend: unresolved-trade rule & `24 EMA` proximity zone.
+- [clip03_review.md](marked_clips/clip03_review.md) (`clip03_markup.png`) — Strong uptrend: 1-bar tail dips & near-`24 EMA` dilemma.
+- [clip04_review.md](marked_clips/clip04_review.md) (`clip04_markup.png`) — Bearish correction: flat 24 EMA & borderline `Skip 3`.
+- [clip05_review.md](marked_clips/clip05_review.md) (`clip05_markup.png`) — Bullish resumption: `1: 24 EMA`, `2: 8 EMA`, & 2nd-touch skip.
+- [clip06_review.md](marked_clips/clip06_review.md) (`clip06_markup.png`) — Sideways chop → waterfall: established-run discovery (`#64 RED`).
+- [clip07_review.md](marked_clips/clip07_review.md) (`clip07_markup.png`) — Sideways chop & two bearish legs: 100% sync + yellow/gray `8 EMA`.
+- [clip08_review.md](marked_clips/clip08_review.md) (`clip08_markup.png`) — Multi-zone `24 EMA` & `8 EMA` grading (`#19`, `#42`, `#58`, `#71`, `Skip C`).
 
-### 3. `eyeball_audits/` (2 Contact Sheets)
+### 3. `eyeball_audits/` (Side-by-Side 24 EMA Visual Review + Contact Sheets)
+- [ema24_eyeball_review.md](eyeball_audits/ema24_eyeball_review.md) — Side-by-side breakdown embedding both contact sheets below.
 - `ema24_losses_eyeball.png` — 6-panel chart of mechanical `24 EMA` losses from Half 1 (`Oct 29 – Nov 22`).
 - `ema24_manual_wins_eyeball.png` — 6-panel chart of the user's own winning manual `24 EMA` trades (`Nov 2 – Nov 12`) rendered in the same style for direct visual comparison.
