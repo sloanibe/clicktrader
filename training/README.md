@@ -1,6 +1,9 @@
 # Manual Trading Style — Visual Training Set (`MES` 7-Tick Range Bars, 8 & 24 EMA)
 
-Archive of all user-supplied training screenshots, annotated calibration clips, and eyeball audit contact sheets used to codify and verify the manual pullback trading style documented in [docs/manual_style_playbook.md](../docs/manual_style_playbook.md).
+- **Start Here (Pure Conceptual Intent — Before Backtest Filtering):** [manual_trading_style_intent.md](manual_trading_style_intent.md) — detailed, unfiltered description of what makes a good `8 EMA` bounce and a good `24 EMA` bounce as originally described and visually calibrated.
+- **Full Research & Statistical Playbook:** [docs/manual_style_playbook.md](../docs/manual_style_playbook.md).
+
+Archive of all user-supplied training screenshots, annotated calibration clips, and eyeball audit contact sheets:
 
 ## Folder Structure
 
