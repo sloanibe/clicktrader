@@ -16,9 +16,9 @@ namespace PowerLanguage.Indicator
     //
     // Automatically marks candidate 2-opposite-bar 8 EMA pullback setups across
     // the entire loaded chart so you can grade them with one click:
-    //   Hold Alt+Y + Left-Click near candidate -> mark GOOD (Green)
-    //   Hold Alt+N + Left-Click near candidate -> mark BAD  (Red)
-    //   Hold Alt+M + Left-Click on any bar     -> mark MISSED (Cyan)
+    //   Hold Alt+A + Left-Click near candidate -> mark GOOD (Green)
+    //   Hold Alt+S + Left-Click near candidate -> mark BAD  (Red)
+    //   Hold Alt+D + Left-Click on any bar     -> mark MISSED (Cyan)
     //   Hold Alt+U + Left-Click near mark      -> undo grade / remove MISSED
     //
     // Saves automatically to C:\rangebar_diagnostics\ema8_feedback\Ema8Feedback_<Contract>.csv
@@ -128,7 +128,7 @@ namespace PowerLanguage.Indicator
             m_FirstCompletedBar = Int32.MaxValue;
             m_LastCompletedBar = -1;
             m_InitialExportDone = false;
-            m_LastActionText = "Ready — hold Alt+Y=Good, Alt+N=Bad, Alt+M=Missed, Alt+U=Undo + Left-Click";
+            m_LastActionText = "Ready — hold Alt+A=Good, Alt+S=Bad, Alt+D=Missed, Alt+U=Undo + Left-Click";
 
             LoadExistingGrades();
             PublishDrawings();
@@ -212,12 +212,12 @@ namespace PowerLanguage.Indicator
             if (!ShowDisplay || arg.buttons != MouseButtons.Left) return;
             if (!IsAltHeld(arg.keys)) return;
 
-            bool keyY = IsHeld(arg.keys, Keys.Y);
-            bool keyN = IsHeld(arg.keys, Keys.N);
-            bool keyM = IsHeld(arg.keys, Keys.M);
-            bool keyU = IsHeld(arg.keys, Keys.U);
+            bool keyGood = IsHeld(arg.keys, Keys.A);
+            bool keyBad = IsHeld(arg.keys, Keys.S);
+            bool keyMissed = IsHeld(arg.keys, Keys.D);
+            bool keyUndo = IsHeld(arg.keys, Keys.U);
 
-            int heldCount = (keyY ? 1 : 0) + (keyN ? 1 : 0) + (keyM ? 1 : 0) + (keyU ? 1 : 0);
+            int heldCount = (keyGood ? 1 : 0) + (keyBad ? 1 : 0) + (keyMissed ? 1 : 0) + (keyUndo ? 1 : 0);
             if (heldCount != 1) return;
 
             if (arg.data_number != ExecInfo.BaseDataNumber) return;
@@ -230,7 +230,7 @@ namespace PowerLanguage.Indicator
                 return;
             }
 
-            if (keyM)
+            if (keyMissed)
             {
                 HandleMarkMissed(clickedBar);
                 return;
@@ -241,7 +241,7 @@ namespace PowerLanguage.Indicator
             if (target == null)
             {
                 m_LastActionText = "No candidate near " + clickedBar.Time.ToString("MM/dd HH:mm:ss", CultureInfo.InvariantCulture) +
-                                   " (hold Alt+M + Click to add as MISSED)";
+                                   " (hold Alt+D + Click to add as MISSED)";
                 PublishDrawings();
                 return;
             }
@@ -249,19 +249,19 @@ namespace PowerLanguage.Indicator
             string ts = target.Time.ToString("MM/dd HH:mm:ss", CultureInfo.InvariantCulture);
             string dirStr = target.Direction > 0 ? "L" : "S";
 
-            if (keyY)
+            if (keyGood)
             {
                 target.Label = Ema8LabelState.Good;
                 target.UpdatedAt = DateTime.Now;
                 m_LastActionText = ts + " " + dirStr + " -> GOOD";
             }
-            else if (keyN)
+            else if (keyBad)
             {
                 target.Label = Ema8LabelState.Bad;
                 target.UpdatedAt = DateTime.Now;
                 m_LastActionText = ts + " " + dirStr + " -> BAD";
             }
-            else if (keyU)
+            else if (keyUndo)
             {
                 if (target.Source == Ema8EntrySource.UserMissed)
                 {
@@ -684,7 +684,7 @@ namespace PowerLanguage.Indicator
             }
 
             string hudLine1 = String.Format(
-                "EMA8 LABELER  |  GOOD: {0}   BAD: {1}   MISSED: {2}   LEFT: {3}   |   Alt+Y=Good  Alt+N=Bad  Alt+M=Missed  Alt+U=Undo + Click",
+                "EMA8 LABELER  |  GOOD: {0}   BAD: {1}   MISSED: {2}   LEFT: {3}   |   Alt+A=Good  Alt+S=Bad  Alt+D=Missed  Alt+U=Undo + Click",
                 cGood, cBad, cMissed, cLeft);
             m_Drawer.Publish(marks.ToArray(), ShowHud, hudLine1, m_LastActionText ?? "");
             if (m_Registered) ChartCustomDraw.ReDraw();
