@@ -1,0 +1,57 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Range bar timing · MESZ26</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f8;color:#142c41;font:16px/1.51 system-ui,sans-serif;font-variant-numeric:tabular-nums}main{max-width:1110px;padding:32px 18px 60px;margin:auto}
+h1,h2,p{margin:0 0 .6em}h1{font-size:clamp(29px,4vw,44px);letter-spacing:-.04em;line-height:1.15}h2{font-size:21px}small,footer{color:#546579}
+header{border-top:4px solid #06766b;padding:18px 0}header b{display:block;letter-spacing:.12em;font-size:12px;color:#046e65;margin-bottom:14px}header p,p{max-width:85ch}
+section,details{background:white;border:1px solid #dee5ed;border-radius:12px;margin:0 0 18px;padding:20px}summary{cursor:pointer;font-weight:650}details p{margin-top:12px}
+table{font-size:14px;border-collapse:collapse;width:100%;white-space:nowrap}
+th,td{text-align:right;border-bottom:1px solid #e2e8ed;padding:9px}th{background:#f1f5f8;font-size:12px;color:#44556c}th:first-child,td:first-child{text-align:left}
+.scroll{overflow:auto;margin:10px 0}tr.selected{background:#e1f5f0}td:first-child,th:first-child{position:sticky;left:0;background:white}tr.selected td:first-child{background:#e1f5f0}th:first-child{background:#f1f5f8}
+select,button{color:#184283;background:white;border:1px solid #adbed2;border-radius:6px;font:inherit;cursor:pointer;padding:7px;max-width:100%}
+td button{border:0;background:none;text-decoration:underline;padding:0 3px;color:#224e8b;font-weight:600}a{color:#184993}.up{color:#006958}.down{color:#ad2727}
+#detail{background:#f3f6fa;border-left:4px solid #567da8;border-radius:5px;padding:12px 14px;margin-top:12px;font-size:14px}#detail p{margin:5px 0}.controls{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:14px 0}#days{max-height:420px}thead{position:sticky;top:0;z-index:2}footer a{margin-right:14px}
+@media(max-width:630px){main{padding:14px 9px}section,details{padding:12px}td,th{padding:8px 6px}table{font-size:13px}}
+</style><main>
+<header><b>MESZ26 &nbsp; / &nbsp; 7-TICK ASK BARS &nbsp; / &nbsp; NOV 2 – DEC 11, 2026</b>
+<h1>Does a faster signal help?</h1>
+<p>Keep the +12 opener for paper testing. Requiring a faster signal gave up 69 ticks. An optional +14 target gained 12 ticks, but its advantage disappeared with slightly worse fills.</p></header>
+<section><h2>30 mornings · 28 with an entry</h2>
+<p>Every row uses the same +7 daily recovery goal. The last two columns show separate replays. All totals are simulated ticks before commissions.</p>
+<div class="scroll"><table><thead><tr><th>Opening or recovery rule</th><th>Ticks</th><th>Goal days</th><th>One &amp; done</th><th>Trades</th><th>Worst day</th><th>Both costs higher</th><th>Prior MESU26</th></tr></thead><tbody id="scores"></tbody></table></div>
+<small>Standard fills assume zero entry and two exit ticks. Higher costs assume one entry and three exit ticks. Prior MESU26 covers 32 dates with coarser timestamps. Select a rule to inspect the trades.</small></section>
+<section id="review"><h2>Replay a morning</h2>
+<div class="controls"><select id="choice" aria-label="Comparison rule"></select><label><input id="only" type="checkbox"> Only days with a different total</label></div>
+<p id="rule"></p>
+<div id="detail" aria-live="polite"></div>
+<div class="scroll" id="days"><table><thead><tr><th>Date</th><th>Opener</th><th>Pullback 1</th><th>Pullback 2</th><th>Signal</th><th>New opener</th><th>Target</th><th>Current day</th><th>Test day</th><th>Change</th></tr></thead><tbody id="dates"></tbody></table></div>
+<small>Durations are seconds for the original EMA opener. Click a date to compare the full trading sequences. The target column shows the tested opener’s final target.</small></section>
+<section><h2>What changed the result?</h2>
+<p><strong>Entering faster.</strong> Of 15 original openers faster than the two-bar average, seven hit +12 and three stopped. The remaining 13 produced seven targets and one stop. On November 30, skipping E211 replaced a +12 winner with a −16 stop on E217.</p>
+<p><strong>Holding longer.</strong> Extending only when the signal took at least as long as the last pullback bar changed 12 targets. Six gained two ticks and six ended unchanged. Randomly extending 12 of 28 would gain six ticks on average, and 16.4% of all such choices would gain at least 12. Extending every opener cost a second trade on November 9 and 24.</p>
+<p><strong>After entry.</strong> Extending after two favorable closes earned +254. Requiring successively faster bars and a favorable second close earned +248. Both kept 14 one-and-done mornings.</p>
+<p><strong>Absolute pace.</strong> Requiring the six bars through the opener to take at least 15, 20 or 25 seconds earned +145, +159 and +86 respectively. Skipping an early signal can change the entire morning.</p></section>
+<details><summary>Rules, validation and limits</summary>
+<p>Use the first combined EMA signal with at least 10 ticks of breakout over the 30, 50 and 100 bar windows. Allow subsequent EMA or pin entries with 10 ticks of separation. Entries run from 06:30 until before 08:00 Pacific. The first opposite close that preserves net breakeven or better exits. Use fixed size, a 14 tick chart stop, a three-trade cap and room for a full stop within 32 ticks. A +12 target requires a 14 tick move with standard fills.</p>
+<p>None of 144 entry screens increased the total. The study evaluated 292 configurations including repeats in behavior and price controls. Selecting the best timing rule using prior dates every five sessions earned +157 over the last 20 dates versus +154 unchanged. These dates have been studied before. The older contract lost money with both the benchmark and selective extension. Missing bid history and latency make these hypothetical results sensitive to fills.</p></details>
+<footer><a href="mornings.csv">Morning data</a><a href="Z_summary.csv">All configurations</a><a href="README.md">Methods</a><a href="acceleration.zip">Research archive</a></footer>
+</main><script>
+const rows=DATA_ROWS, metrics=DATA_SUMMARY, el=id=>document.getElementById(id);
+const num=n=>+n>0?'+'+n:String(n),signed=n=>'<td class="'+(n<0?'down':n>0?'up':'')+'">'+num(n)+'</td>';
+let idx=2, day='2026-11-30';
+el('choice').innerHTML=metrics.map((m,i)=>i?'<option value="'+i+'">'+m.label+'</option>':'').join('');
+function selectRule(i){idx=i||2;render();el('review').scrollIntoView()}
+function showDay(d){day=d;render()}
+function render(){
+ el('scores').innerHTML=metrics.map((m,i)=>'<tr class="'+(idx===i?'selected':'')+'"><td>'+(i?'<button onclick="selectRule('+i+')">'+m.label+'</button>':'<b>'+m.label+'</b>')+'</td>'+signed(m.net)+'<td>'+m.goals+'/'+m.active+'</td><td>'+m.one+'</td><td>'+m.trades+'</td><td>'+m.worst+'</td>'+signed(m.both)+signed(m.old)+'</tr>').join('');
+ el('choice').value=idx;el('rule').textContent=metrics[idx].description;
+ const list=rows.filter(r=>!el('only').checked||r.vals[idx]!==r.vals[0]);
+ const curr=list.find(r=>r.day===day)||list[0];
+ day=curr?.day;
+ const line=i=>'<p><b>'+metrics[i].label+'</b> &nbsp; '+(curr.sets[i].map(t=>t.time.slice(0,8)+' '+t.id+' '+t.grade+' '+t.side.toLowerCase()+' <b>'+num(t.pnl)+'</b> ('+t.reason+')').join(' &nbsp; → &nbsp; ')||'No entry')+'</p>';
+ el('detail').innerHTML=curr?'<b>'+day+' · Pacific time</b>'+line(0)+line(idx):'No matching days';
+ el('dates').innerHTML=list.map(r=>{let a=r.sets[0][0],b=r.sets[idx][0];return '<tr class="'+(r===curr?'selected':'')+'"><td><button data-day="'+r.day+'">'+r.day.slice(5)+'</button></td><td>'+(a?.id||'—')+'</td>'+[0,1,2].map(i=>'<td>'+(r.times[i]?.toFixed(3)||'—')+'</td>').join('')+'<td>'+(b?.id||'—')+'</td><td>'+(b?num(b.target):'—')+'</td>'+signed(r.vals[0])+signed(r.vals[idx])+signed(r.vals[idx]-r.vals[0])+'</tr>'}).join('');
+}
+el('dates').onclick=e=>{if(e.target.dataset.day)showDay(e.target.dataset.day)};
+el('choice').onchange=e=>{idx=Number(e.target.value);render()};el('only').onchange=render;render()
+</script></html>

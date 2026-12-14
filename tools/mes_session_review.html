@@ -1,0 +1,92 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MES morning study • December 2026</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f5f2;color:#1c3137;font:15px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums}main{max-width:1190px;margin:auto;padding:28px 22px}header,nav,.row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}h1{font-size:32px;margin:2px 0;letter-spacing:-1px}h2{font-size:18px;margin:0}small,p,footer{font-size:14px;color:#526369}p{margin:7px 0 10px}b.tag{color:#0a7264;letter-spacing:.13em;font-size:12px}button,select{font:inherit;font-size:14px;padding:8px 11px;border-radius:5px;border:1px solid #b5c4c2;background:#fff;color:#173c44;cursor:pointer;max-width:100%}button:hover,select:hover{border-color:#168676}button:disabled{opacity:.5}section{background:white;border:1px solid #d9e0dd;border-radius:10px;padding:17px;margin:14px 0}nav{margin:20px 0 10px;justify-content:flex-start}.stats{display:grid;grid-template-columns:repeat(6,1fr);gap:1px;background:#d9e0dd;border:1px solid #d9e0dd;border-radius:8px;overflow:hidden}.stats div{background:white;padding:13px}.stats b{display:block;font-size:23px}.stats small{font-size:13px}.pos{color:#087766}.neg{color:#b13725}svg,canvas{width:100%;display:block}#curve{margin:4px 0}canvas{background:silver;margin-top:12px}#trade{max-width:min(100%,490px)}.scroll{max-height:400px;overflow:auto}table{width:100%;font-size:14px;white-space:nowrap;border-collapse:collapse}th,td{text-align:right;padding:7px 10px;border-bottom:1px solid #e2e7e6}th{background:#eef2ef;position:sticky;top:0}td:first-child,th:first-child{text-align:left}td button{padding:3px 8px}tr:hover{background:#f3f8f6}#details{color:#26424a}a{color:#056855}summary{font-weight:650;cursor:pointer}footer{padding-bottom:40px}#reveal{accent-color:teal}#sample{min-width:180px}@media(max-width:800px){main{padding:14px 9px}.stats{grid-template-columns:repeat(3,1fr)}.stats div{padding:7px}section{padding:10px}h1{font-size:25px}#curve{min-height:125px}}
+</style>
+<main>
+<header><div><b class="tag">MES &nbsp; / &nbsp; SEVEN-TICK RANGE BARS</b><h1>How often does the first trade pay?</h1></div><small>Historical simulation &nbsp; · &nbsp; 11 Dec 2026 &nbsp; · &nbsp; Pacific time</small></header>
+<p>One contract. First target +7 ticks before commission. The same goal after a loss must be reached with realized runner exits. Days without an entry count toward coverage.</p>
+<nav><select id="strategy" aria-label="Entry and recovery rules"></select><select id="sample" aria-label="Sample"><option value="all">All 58 sessions</option><option value="native">26 MultiCharts sessions</option><option value="earlier">32 reconstructed sessions</option></select></nav>
+<p id="rule"></p><div class="stats" id="stats"></div>
+<section><div class="row"><h2>Cumulative net ticks</h2><small id="dd"></small></div><svg id="curve" viewBox="0 0 1060 205" role="img" aria-label="Net cumulative ticks by trading day"></svg><small id="breakdown"></small></section>
+<section><h2>Where the result changes</h2>
+<p>The combined Lab rules reached the goal on 24 of 26 recent days. November 20 and December 9 together cost 172 ticks, exactly offsetting those wins. Earlier data produced a net loss. The selections below are exploratory.</p>
+<div class="scroll"><table><thead><tr><th>Rules</th><th>Active days</th><th>First targets</th><th>Earlier ticks</th><th>Recent ticks</th><th>Total ticks</th><th>Worst day</th></tr></thead><tbody id="compare"></tbody></table></div>
+<small>This table always uses all 58 sessions. Click a rule to inspect its trades. The first four variants stop opening trades at 11 and allow one recovery attempt.</small></section>
+<section id="review"><div class="row"><h2>Inspect the setup</h2><label><input type="checkbox" id="fit" checked> Fit full history</label><label><input type="checkbox" id="reveal"> Show next bars and result</label></div>
+<p>Each chart ends at the signal until you reveal the outcome. The arrow marks the signal bar. Prices use the exported or reconstructed OHLC and EMAs. The chart keeps the calibrated aspect ratio. Turn off Fit full history to zoom in.</p>
+<div class="row"><select id="trade" aria-label="Trade"></select><div><button id="back">← Previous</button> <button id="forward">Next →</button></div></div>
+<canvas width="1176" height="600" id="chart"></canvas><p id="details"></p></section>
+<section><div class="row"><h2>Session ledger</h2><small>Finish is the last exit bar, not the end of the search for another trade.</small></div>
+<div class="scroll"><table><thead><tr><th>Date</th><th>Signals before 11</th><th>Entries</th><th>First exit</th><th>Goal</th><th>Finish</th><th>Net ticks</th><th>Running ticks</th></tr></thead><tbody id="rows"></tbody></table></div></section>
+<section><details><summary>Method, costs and limitations</summary>
+<p>Earlier sessions come from MESU26 ask quotes (June 29–July 2 and August 4–September 11). Recent sessions are MESZ26 MultiCharts diagnostics (November 2–December 9). Excludes holidays and incomplete days. November 27 uses the early cash close. The lines connect consecutive observed sessions across gaps in dates.</p>
+<p>Lab 8 uses 2 opposing bars, both 3-bar slopes at least 40°, separation ≥6 ticks, a prior 21-tick breakout and 11 bars clear of EMA 24. The 2–3 variant allows a third opposing bar and lowers both slope thresholds to 30°. Active market means the previous 20 bar intervals took at most five minutes. Lab rules infer doji direction from the close. Lab 24 uses the existing first pullback rules. These definitions approximate the manual style.</p>
+<p>Base entries use the next open. Subtract two ticks from exit quotes in the trade direction and charge one tick per round trip. A first target pays +6 net, a normal loss −17. At +7 on the estimated exit quote the stop moves to entry, which still costs the fee if filled. A runner exits on a profitable opposite body at the next open. Cash close uses the first completed bar at or after the closing time. Simulator fills instead use the signal and reversal closes. Adverse fills require a three-tick spread, a one-tick trade-through on limits and one extra tick on nonlimit exits. The net-goal version targets eight on trade one and requires seven after fees.</p>
+<p>These are historical quotes and bars, with no paired bid/ask or order queue. An entry and exit may share a timestamp. Intrabar events use the opening price and existing stop first, then favorable movement and the close. No-trade days earn zero. Drawdown uses realized end-of-day balances. The same dates were used to compare many settings. The chart cannot establish a live win probability.</p></details></section>
+<footer>Local research report &nbsp; · &nbsp; No broker connection. &nbsp; <a href="https://www.cmegroup.com/articles/faqs/frequently-asked-questions-micro-e-mini-equity-index-futures.html">MES tick value</a> &nbsp; / &nbsp; <a href="https://www.nyse.com/trade/hours-calendars">Cash trading calendar</a></footer>
+</main><script>
+const [labels,ledger,windows]=/*PAYLOAD*/;
+const $=s=>document.getElementById(s),fmt=n=>n>0?'+'+n:''+n,net=n=>'<span class="'+(n>=0?'pos':'neg')+'">'+fmt(n)+'</span>',sum=a=>a.reduce((s,d)=>s+Number(d.net),0),days=k=>Object.values(ledger[k]),yes=(a,f)=>a.filter(d=>d[f]==='True').length;
+const win=a=>a.filter(d=>d.first==='target').length,active=a=>a.filter(d=>d.fills.length).length;
+let fills=[];
+for(let [k,label] of Object.entries(labels)){
+ $('strategy').add(new Option(label,k));let a=days(k),e=a.filter(d=>d.day<'2026-10');
+ $('compare').insertAdjacentHTML('beforeend','<tr><td><button data-rule="'+k+'">'+label+'</button></td><td>'+active(a)+'</td><td>'+win(a)+'</td><td>'+net(sum(e))+'</td><td>'+net(sum(a)-sum(e))+'</td><td>'+net(sum(a))+'</td><td>'+Math.min(...a.map(d=>+d.net))+'</td></tr>');
+}
+function plot(){
+ const i=$('trade').selectedIndex,t=fills[i],show=$('reveal').checked;
+ $('back').disabled=i<=0;$('forward').disabled=i>=fills.length-1;
+ if(!t)return;
+ const b=windows[t.key],c=$('chart').getContext('2d'),x=j=>14+j*12;
+ c.clearRect(0,0,1176,600);const visible=b.slice(0,show?96:80);
+ // Center on the signal, preserve the ratio of 10.66 px/tick to 12 px/bar.
+ const prices=visible.flatMap(z=>z.slice(1,6)), high=Math.max(...prices),low=Math.min(...prices);
+ const fit=$('fit').checked?Math.min(1,570/((high-low)*10.66+252)):1;
+ const y=p=>Math.round(300+(($('fit').checked?(high+low)/2:b[79][3])-p)*10.66);
+
+
+ const height=Math.min(1150,Math.round(600/fit));
+ $('chart').height=height;
+ $('chart').style.width='100%';c.save();c.translate(588,height/2);const sc=height*fit/600;c.scale(sc,sc);c.translate(-588,-300);
+ function seg(x1,y1,x2,y2,color,w){c.strokeStyle=color;c.lineWidth=w;c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.stroke()}
+ c.lineCap='butt';
+ visible.forEach(([o,h,l,p],j)=>{seg(x(j),y(h)-1,x(j),y(l)+1,'black',2);c.fillStyle=p>o?'blue':p<o?'red':'black';c.fillRect(x(j)-4,Math.min(y(o),y(p)),9,Math.max(2,Math.abs(y(p)-y(o))+1))});
+ c.lineCap='round';
+ for(let m of [4,5]) for(let j=1;j<visible.length;j++){
+ const a=b[j-1],sl=(a[4]-b[Math.max(0,j-4)][4])/3;
+ const color=Math.abs(a[4]-a[5])>=3&&Math.sign(a[4]-a[5])*sl>Math.tan(Math.PI/9)?'yellow':'darkgray';
+ seg(x(j-1),y(a[m]),x(j),y(b[j][m]),m===5?'black':color,m===5?7:4)}
+ const d=t.side==='long'?1:-1,X=x(79),Y=y(b[79][3])+90*d;
+ c.fillStyle=d>0?'#00613d':'#a80e31';c.beginPath();c.moveTo(X,Y);c.lineTo(X-9,Y+d*16);c.lineTo(X+9,Y+d*16);c.closePath();c.fill();seg(X,Y+10*d,X,Y+42*d,c.fillStyle,5);c.restore();
+ $('details').textContent='Bar '+t.bar+' · '+t.side+' · EMA '+t.ema+' · '+t.opposing_bars+' opposing bars'+(show?' · Entry '+t.entry+' · '+t.reason+' · '+fmt(+t.net_ticks)+' net ticks · Exit bar '+t.exit_bar_time.slice(11):' · Future bars hidden');
+}
+function update(){
+ const k=$('strategy').value,part=$('sample').value,a=days(k).filter(d=>part==='all'||(d.day<'2026-10')===(part==='earlier'));
+ const n=active(a),w=win(a),z=sum(a);let h=0,dd=0,curve=[0];
+ const base=k.startsWith('lab-')||k.startsWith('both/');
+ $('rule').textContent=(base?'First trade 06:30–11:00. Recovery entries through the cash close.':'Entries 06:30–11:00. '+(k==='morning-both-normal'?'Unlimited recovery entries.':'At most two trades per day.'))+(k.includes('stress')?' Three-tick spread and adverse fill test.':k.includes('net7')?' Daily goal +7 after fees.':' Daily goal +7 before fees.');
+ $('stats').innerHTML=[['Active days',n+' / '+a.length],['First targets',w+' / '+n],['First hit rate',(w/n*100).toFixed(1)+'%'],['Goal before 11',yes(a,'by11')+' / '+a.length],['Net ticks',net(z)],['Net on 1 MES',(z<0?'−':'')+'$'+(Math.abs(z)*1.25).toFixed(2)]].map(([q,r])=>'<div><small>'+q+'</small><b>'+r+'</b></div>').join('');
+ fills=[];$('trade').innerHTML='';$('rows').innerHTML='';
+ for(const d of a){
+ const p=curve.at(-1)+Number(d.net);curve.push(p);h=Math.max(h,p);dd=Math.max(dd,h-p);
+ $('rows').insertAdjacentHTML('beforeend','<tr><td>'+(d.fills.length?'<button data-index="'+fills.length+'">'+d.day+'</button>':d.day)+'</td><td>'+d.qualified+'</td><td>'+d.trades+'</td><td>'+d.first+'</td><td>'+(d.goal==='True'?'Yes':'—')+'</td><td>'+d.finish+'</td><td>'+net(+d.net)+'</td><td>'+net(p)+'</td></tr>');
+ for(const t of d.fills){$('trade').add(new Option(t.signal_time+'   ·   '+t.side+' '+t.ema+' EMA    ·    #'+t.trade,fills.length));fills.push(t)}
+ }
+ $('dd').textContent='Largest end-of-day drawdown  '+dd+' ticks';
+ const lo=Math.min(...curve)-5,hi=Math.max(...curve)+5,X=i=>60+974*i/a.length,Y=v=>12+151*(hi-v)/(hi-lo);
+ let svg='';
+ for(const v of [0,hi-5,lo+5].filter((v,i)=>i===0||Math.abs(Y(v)-Y(0))>19)) svg+='<path d="M60 '+Y(v)+'H1035" stroke="#d1deda"/><text x="51" y="'+(Y(v)+5)+'" font-size="14" text-anchor="end" fill="#536c70">'+fmt(v)+'</text>';
+ svg+='<polyline points="'+curve.map((v,i)=>[X(i),Y(v)].join(',')).join(' ')+'" fill="none" stroke="#087163" stroke-width="2.7"/>';
+ a.forEach((d,i)=>{svg+='<circle cx="'+X(i+1)+'" cy="'+Y(curve[i+1])+'" r="3.5" fill="'+(d.net<0?'#b63d23':d.net>0?'#087163':'#9ba9a4')+'"><title>'+d.day+' · '+fmt(+d.net)+' ticks</title></circle>';
+ if(!i||i===a.length-1||(i%Math.ceil(a.length/6)===0 && a.length-1-i>=Math.ceil(a.length/14)))svg+='<text x="'+X(i+1)+'" y="190" font-size="14" text-anchor="middle" fill="#526369">'+d.day.slice(5)+'</text>'});
+ $('curve').innerHTML=svg;
+ const losses=a.filter(d=>d.first==='stop');
+ $('breakdown').textContent=win(a)+' first targets · '+yes(losses,'goal')+' of '+losses.length+' first losses recovered to goal · '+yes(a,'late')+' sessions with exits at or after 11 · Worst day '+Math.min(...a.map(d=>d.net))+' ticks';
+ $('reveal').checked=false;plot();
+}
+$('strategy').onchange=$('sample').onchange=update;$('fit').onchange=$('trade').onchange=$('reveal').onchange=plot;
+$('back').onclick=()=>{$('trade').selectedIndex--;plot()};$('forward').onclick=()=>{$('trade').selectedIndex++;plot()};
+document.onclick=e=>{const d=e.target.dataset;if(d.rule){$('strategy').value=d.rule;update();window.scrollTo(0,0)}if(d.index!==undefined){$('trade').selectedIndex=+d.index;plot();$('review').scrollIntoView()}};
+update()
+</script></html>

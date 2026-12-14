@@ -1,0 +1,40 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>November 10 · Pullback review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#11263c;background:#f2f5f8;font:16px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}main{max-width:1000px;margin:auto;padding:26px 14px}h1{font-size:clamp(24px,4vw,34px);letter-spacing:-.03em;margin:8px 0}header{font-weight:700;font-size:13px;color:#146562;letter-spacing:.07em}p{margin:8px 0 14px}button{padding:9px 14px;border:1px solid #ced8e3;border-radius:7px;background:white;font:inherit;color:inherit;cursor:pointer;margin:3px 0}button[aria-pressed=true]{background:#16304c;color:white}section{margin:12px 0;background:white;border-radius:12px;padding:14px;border:1px solid #dbe2eb}.plot{overflow:auto}svg{width:100%;display:block;min-width:700px}text{font:14px system-ui;fill:#364d61}.stats{display:flex;gap:12px;flex-wrap:wrap;justify-content:space-between;padding:0 12px}.stats b{display:block;font-size:21px}small{color:#425b73}label{display:block;margin-top:10px}a{color:#174796}input{vertical-align:middle}#note{color:#0b5352;font-weight:600}</style>
+<main><header>MESZ26 &nbsp; / &nbsp; NOVEMBER 10, 2026 &nbsp; / &nbsp; PACIFIC TIME</header>
+<h1>Which candle sets the target?</h1>
+<p>The first candle against the trend sets the price to revisit. The first close back in the trend direction sets the entry. Both distances are measured from that close.</p>
+<button onclick="show(0)">11:08:38 · Long</button> <button onclick="show(1)">07:46:12 · Short</button>
+<section><div id="stats" class="stats"></div><div class="plot"><svg viewBox="0 0 920 415" id="chart" role="img" aria-label="Seven tick bars, pullback wick, entry close and equal-distance stop"></svg></div>
+<small>Blue bars close up. Red bars close down. The gold line is the 8 EMA and the black line is the 24 EMA. Hover over a candle for prices.</small>
+<p id="description"></p>
+<label>Minimum target distance &nbsp; <input id="floor" type="range" min="7" max="24" value="10" oninput="show(current)"> <b id="value"></b></label>
+<div id="note"></div></section>
+<p>These are isolated historical examples using ask bars. The stop and target are equally far from the entry. Each simulated exit costs two ticks. Entry cost and commissions are zero. Both trades reached their target. The times shown for exits are bar close times. The slider tests eligibility only.</p>
+<a href="examples.csv">Both examples</a> · <a href="Z_wick_thresholds.csv">MESZ26 tests</a> · <a href="README.md">Methods</a> · <a href="research.zip">Research files</a>
+</main><script>
+const data=SIGNALS,el=id=>document.getElementById(id),price=n=>(+n).toFixed(2)
+let current=0;
+function show(n){
+ current=n;document.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',i===n));
+ const r=data[n],bars=r.bars_data,room=+r.room,target=+r.swing,entry=+r.entry,stop=+r.stop;
+ const top=Math.max(stop,...bars.map(z=>Math.max(z[2],z[6])))+.4,base=Math.min(stop,...bars.map(z=>Math.min(z[3],z[6])))-.4;
+ const x=i=>22+i*682/(bars.length-1),y=v=>22+348*(top-v)/(top-base),start=10-r.bars,hit=bars.length-3;
+ let html='';
+ for(let p=Math.ceil(base);p<top;p++)html+='<path d="M8 '+y(p)+' H715" stroke="#e9eff4"/>';
+ for(let [k,c] of [[6,'#1f2c39'],[5,'#e6aa15']])html+='<polyline fill="none" stroke="'+c+'" stroke-width="3.4" points="'+bars.map((z,i)=>x(i)+','+y(z[k])).join(' ')+'"/>';
+ bars.forEach(([time,o,h,l,c],i)=>{
+ const tint=c>o?'#244fdb':'#dd343f';
+ html+='<g><title>'+time+' · O '+price(o)+' H '+price(h)+' L '+price(l)+' C '+price(c)+'</title><path stroke="#1d3044" stroke-width="2" d="M'+x(i)+' '+y(h)+' V'+y(l)+'"/><rect fill="'+tint+'" x="'+(x(i)-7)+'" y="'+y(Math.max(o,c))+'" width="14" height="'+Math.max(1,Math.abs(y(c)-y(o)))+'"/></g>';
+ });
+ for(let [idx,v,title,color] of [[start,target,'Target','#007557'],[10,entry,'Entry','#204581'],[10,stop,'Stop','#a3223c']]){
+ html+='<path d="M'+x(idx)+' '+y(v)+' H731" stroke="'+color+'" stroke-width="1.8" stroke-dasharray="6 4"/><circle cx="'+x(idx)+'" cy="'+y(v)+'" r="5" fill="'+color+'" stroke="white"/><text x="739" y="'+(y(v)+5)+'" style="fill:'+color+';font-weight:700">'+title+'  '+price(v)+'</text>';
+ }
+ for(let [idx,name] of [[start,'Wick'],[10,'Signal'],[hit,'Target hit']])html+='<text text-anchor="middle" x="'+x(idx)+'" y="397">'+name+' '+bars[idx][0].slice(0,8)+'</text>';
+ el('chart').innerHTML=html;
+ el('stats').innerHTML=[['Distance each way',room+' ticks'],['Win after exit cost','+'+(room-2)+' ticks'],['Loss after exit cost','−'+(room+2)+' ticks'],['Break-even win rate',(50+100/room).toFixed(1)+'%']].map(([a,b])=>'<div><small>'+a+'</small><b>'+b+'</b></div>').join('');
+ el('description').textContent=(n?'The first blue bar’s low':'The first red bar’s high')+' at '+r.first_counter+' sets the target. The '+(n?'red':'blue')+' bar at '+r.time+' closes at '+price(entry)+'. The target is reached on the bar ending at '+r.exit_time+'.';
+ let floor=+el('floor').value;el('value').textContent=floor+' ticks';el('note').textContent=(room>=floor?'Qualifies':'Skipped')+' at this minimum. Two ticks consume '+(200/room).toFixed(0)+'% of the gross target.';
+}show(0)
+</script></html>

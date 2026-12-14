@@ -1,0 +1,87 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MESZ26 · Pullback study</title>
+<style>
+*{box-sizing:border-box}body{background:#f3f6f6;color:#18323a;font:15px/1.5 system-ui;margin:0}main{max-width:1090px;margin:auto;padding:28px 20px 60px}h1,h2,h3{line-height:1.2;letter-spacing:-.035em;margin:8px 0 12px}h1{font-size:clamp(28px,4vw,44px)}h2{font-size:23px}p{max-width:85ch;margin:8px 0}header{padding:12px 0 18px}small,.muted{color:#48636c;font-size:13px}strong,.teal{color:#006858}.eyebrow{font-size:12px;letter-spacing:.13em;font-weight:bold;color:#116659}section{background:white;border:1px solid #d8e3e4;border-radius:15px;padding:22px;margin-bottom:16px}button,select,input{font:inherit;accent-color:#006858}select,button{border-radius:7px;background:white;color:#12363b;border:1px solid #b2c6ca;padding:7px 10px;max-width:100%}button{cursor:pointer}button:hover{background:#e6f3ee}button:disabled{opacity:.5}label{font-size:13px;display:flex;flex-direction:column;gap:4px;font-weight:600}.row{display:flex;align-items:end;flex-wrap:wrap;gap:12px}.row label{flex:1 1 130px}.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}th,td{padding:9px;text-align:right;border-bottom:1px solid #e2ebea}th{color:#45616a;font-size:12px}td:first-child,th:first-child{text-align:left}tbody tr:last-child{background:#e8f5ef;font-weight:600}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:12px;margin:17px 0}.metrics div{background:#f1f6f6;padding:11px 15px;border-radius:9px}.metrics b{display:block;font-size:24px;letter-spacing:-.03em}#chart{width:100%;display:block;margin:12px 0}#signal{flex:2 1 310px}#why{border-left:3px solid #038871;padding:5px 10px;margin:14px 0}summary{cursor:pointer;font-weight:bold}li{margin:6px 0}details{margin-top:14px}@media(max-width:640px){section{padding:14px}main{padding:16px 9px}.metrics{grid-template-columns:1fr 1fr}th,td{padding:7px 5px}}@media print{body{background:white}section{break-inside:avoid}}
+</style>
+<main><header><div class="eyebrow">MESZ26 &nbsp; / &nbsp; 7-TICK RANGE BARS &nbsp; / &nbsp; 02 NOV – 11 DEC 2026</div>
+<h1>How much pullback is enough?</h1>
+<p>Displacement helped distinguish a subset of one-bar setups. Keeping the two-bar signals and adding selected alternatives increased opportunities, with no increase in first-trade wins over these 30 mornings.</p></header>
+<section><h2>Compare the same mornings</h2>
+<div class="row" id="filters">
+<label>Period<select id="period"><option value="all">All 30 mornings</option><option value="early">First 20</option><option value="late">Final 10</option><option value="dec">December only</option></select></label>
+<label>Direction<select id="side"><option value="">Both directions</option><option>Short</option><option>Long</option></select></label>
+<label>Round-trip cost<select id="cost"><option value="0">Gross</option><option value="0.5">0.5 tick</option><option value="1">1 tick</option><option value="2">2 ticks</option></select></label>
+<label>One-bar gap reached<select id="ratio"><option>75%</option><option>100%</option><option selected>125%</option><option>150%</option></select></label>
+<label>Three-bar minimum<select id="three"><option>7 ticks</option><option selected>10 ticks</option><option>12 ticks</option><option>14 ticks</option></select></label>
+<button id="reset">Reset</button></div>
+<div class="metrics" id="stats"></div><div class="scroll"><table><thead><tr><th>Replay</th><th>Trades</th><th>Targets</th><th>Stops</th><th>Target %</th><th>Ticks / trade</th><th>Total ticks</th><th>First wins / days</th></tr></thead><tbody id="results"></tbody></table></div>
+<p id="why"></p><small>Each row replays in time order, one open trade at a time. The last column takes only the first qualifying trade on each active morning. Changing direction runs that side alone. Costs are subtracted per resolved trade. Timing and missed fills are unmodeled.</small>
+<details><summary>Rules and interpretation</summary>
+<p>All research candidates require a flip back in trend after at least one countertrend bar. The primary filter requires 8/24 slopes ≥40°/45° in the trend direction, separation ≥8 ticks, both averages moving with the trend on every pullback and confirmation bar, a 30-bar breakout ≥10 ticks and the standard V3 opening, proximity, close and 24 EMA run checks. The 50-bar floor is relaxed consistently for research candidates.</p>
+<ul><li><b>Two bars</b> uses that common filter and exactly two countertrend bars.</li><li><b>Displacement</b> requires ≥7 ticks from the pre-pullback close to the furthest countertrend wick through confirmation, regardless of count.</li><li><b>Either</b> admits two bars or ≥7 ticks. <b>Matched selective</b> keeps two bars and adds the selected one- and three-bar groups under the same EMA filter.</li><li><b>V3</b> uses the actual A+, A and B criteria. <b>Broad extension</b> adds one- or three-bar signals with ≥7 ticks to V3. <b>Selective extension</b> keeps V3 and adds the one- and three-bar groups selected above.</li></ul>
+<p>The gap is the distance from the last trend close to the 8 EMA at that close. At 125%, the pullback traveled through the whole starting gap plus another quarter of it. The EMA itself moves during the setup.</p>
+<p>Enter at confirmation close, evaluate subsequent bars through 11:00 chart time. +7 target, −14 stop, or a nonlosing opposite close after favorable movement. Target and stop take priority. Target rate excludes unresolved entries. Totals assume one contract and no daily cutoff. These are hypothetical results. Settings were explored on this same contract.</p></details></section>
+<section><h2>Inspect a signal</h2>
+<p class="muted">Chart ends at confirmation. IDs are original labels where available. Unlabeled bars use their chart index.</p>
+<div class="row"><label>Group<select id="group"><option value="example">November 30 examples</option><option value="added">Added in sequence</option><option value="raw">All selective candidates</option><option value="one">All strong one-bar</option><option value="two">All strong two-bar</option><option value="three">All strong three-bar</option></select></label><select id="signal" aria-label="Signal"></select><button id="prev">Previous</button><button id="next">Next</button></div>
+<div id="inspection"><div id="features" class="metrics"></div>
+<svg viewBox="0 0 820 274" id="chart" role="img" aria-label="Nineteen range bars up to the selected confirmation"></svg>
+<small>Blue = up · Red = down · Orange = 8 EMA · Charcoal = 24 EMA · Shading = pullback through confirmation · Dashed = starting close</small>
+<p id="comment"></p><button id="reveal">Reveal simulated outcome</button><span id="answer"></span></div></section>
+<section><h2>What changes the grade?</h2><p>Full-sample V3 grades, before any new signals. These fixed results are independent of the filters above.</p>
+<div class="scroll"><table><thead><tr><th>Original grade</th><th>Under 10 ticks</th><th>10+ ticks</th><th>All</th></tr></thead><tbody id="grades"></tbody></table></div>
+<p>Large displacement alone did little to distinguish A+ setups. The two-bar advantage at 10+ ticks did not persist in the final ten mornings under the common filter. Keep A and B provisional and review the additions separately.</p>
+<p class="muted">Signal-close replay • 142,114 chart bars • No orders • No future bars used in grading • No live execution assumptions</p></section></main>
+<script>
+const data=/*DATA*/;
+const $=id=>document.getElementById(id), base=x=>['A+','A','B'].includes(x.v3);
+const d=x=>x.full_ticks>=7, r1=x=>x.base&&x.count===1&&x.gap_retraced*100>=parseFloat($('ratio').value), r3=x=>x.base&&x.count===3&&x.full_ticks>=parseFloat($('three').value), extra=x=>r1(x)||r3(x);
+const models={'Two bars':x=>x.base&&x.count===2,'Displacement':x=>x.base&&d(x),'Either':x=>x.base&&(d(x)||x.count===2),'Matched selective':x=>x.base&&x.count===2||extra(x),'V3':base,'Broad extension':x=>base(x)||x.base&&x.count!==2&&d(x),'Selective extension':x=>base(x)||extra(x)};
+function seq(xs){let end=-1;return xs.filter(x=>{if(x.index<end)return false;end=x.end_index;return true})}
+const wins=xs=>xs.filter(x=>x.exit==='Target').length, pct=(n,m)=>m?(100*n/m).toFixed(1)+'%':'—';
+const metrics=arr=>arr.map(([label,n])=>'<div><small>'+label+'</small><b>'+n+'</b></div>').join('');
+let pool,added,choices;
+function update(){
+ const p=$('period').value,side=$('side').value;
+ pool=data.filter(x=>(!side||x.side===side)&&(p==='all'||(p==='early'?x.time<'2026-11-28':x.time>=(p==='late'?'2026-11-30':'2026-12-01'))));
+ let result='',first={},runs={};
+ for(const [name,test] of Object.entries(models)){
+ let xs=seq(pool.filter(test)),dated=new Map(),done=xs.filter(x=>x.ticks!==null),n=done.length;
+ xs.forEach(x=>{let dt=x.time.slice(0,10);if(!dated.has(dt))dated.set(dt,x)});
+ first[name]=[...dated.values()];runs[name]=xs;
+ let net=done.reduce((a,x)=>a+x.ticks-Number($('cost').value),0);
+ result+='<tr>'+[name,xs.length,wins(done),done.filter(x=>x.exit==='Stop').length,pct(wins(done),n),n?(net/n).toFixed(2):'—',net,wins(first[name])+' / '+dated.size].map(v=>'<td>'+v+'</td>').join('')+'</tr>';
+ }
+ $('results').innerHTML=result;
+ let old=runs.V3,now=runs['Selective extension'],index=new Set(old.map(x=>x.index));
+ added=now.filter(x=>!index.has(x.index));
+ $('stats').innerHTML=metrics([['V3 trades',old.length],['Selective trades',now.length],['New entries',added.length],['V3 entries displaced',old.length+added.length-now.length]]);
+ $('why').textContent='Among the new entries, '+wins(added)+' hit target and '+added.filter(x=>x.exit==='Stop').length+' hit stop. '+added.filter(x=>!x.ticks).length+' unresolved. First targets changed from '+wins(first.V3)+' to '+wins(first['Selective extension'])+'.';
+ list();
+}
+function list(){
+ const g=$('group').value;
+ choices=g==='example'?data.filter(x=>[104794,104931,104935].includes(x.index)):g==='added'?added:g==='raw'?pool.filter(extra):pool.filter(x=>x.base&&x.count===['','one','two','three'].indexOf(g));
+ $('signal').innerHTML=choices.map((x,i)=>'<option value="'+i+'">'+x.time+' · '+x.side+' · '+(x.marker?'#'+x.marker:'bar '+x.index)+'</option>').join('')||'<option>No matching signals</option>';
+ if(g==='example')$('signal').value='1';draw()
+}
+function draw(){
+ const i=+$('signal').value,x=choices[i];$('next').disabled=!x||i>=choices.length-1;$('prev').disabled=!x||i===0;
+ $('inspection').hidden=!x;if(!x)return;
+ $('features').innerHTML=metrics([['Bars',x.count],['Close move',x.close_ticks+' t'],['With wicks',x.full_ticks+' t'],['Starting gap reached',Math.round(x.gap_retraced*100)+'%'],['Separation',x.sep.toFixed(2)+' t']]);
+ let b=x.bars,lo=Math.min(...b.flat()),hi=Math.max(...b.flat()),X=k=>24+39*k,Y=p=>248-220*(p-lo)/(hi-lo),start=17-x.count;
+ let svg='<rect width="820" height="274" rx="10" fill="#f5f8fa"/><rect x="'+(X(start)+19)+'" width="'+(39*(x.count+1))+'" height="274" fill="#dfebef"/>';
+ for(let k=0;k<=4;k++){let val=lo+(hi-lo)*k/4;svg+='<path d="M0 '+Y(val)+' H750" stroke="#d8e2e6"/><text x="755" y="'+(Y(val)+4)+'" font-size="13">'+val.toFixed(2)+'</text>'}
+ b.forEach(([o,h,l,c],k)=>{let color=c>o||c===o&&c===h?'#2265ce':'#d14949';svg+='<path stroke="#162832" stroke-width="1.5" d="M'+X(k)+' '+Y(h)+' V'+Y(l)+'"/><rect x="'+(X(k)-9)+'" y="'+Y(Math.max(o,c))+'" width="18" height="'+Math.max(2,Math.abs(Y(o)-Y(c)))+'" fill="'+color+'"/>'});
+ for(const j of [4,5])svg+='<polyline points="'+b.map((a,k)=>X(k)+','+Y(a[j])).join(' ')+'" stroke="'+(j===4?'#de8700':'#253b42')+'" stroke-width="3" fill="none"/>';
+ svg+='<path d="M'+X(start)+' '+Y(b[start][3])+' H748" stroke="#007867" stroke-width="2" stroke-dasharray="5 4"/>';
+ $('chart').innerHTML=svg;
+ $('comment').textContent='Entry '+x.entry.toFixed(2)+' · 8 / 24 slopes '+x.fast.toFixed(1)+'° / '+x.slow.toFixed(1)+'° toward trend · '+(base(x)?'Original V3 '+x.v3:extra(x)?'Meets selective research screen':'Outside selective screen')+'.';
+ $('answer').hidden=true;$('answer').textContent='  '+x.exit+(x.ticks===null?'':' · '+x.ticks+' ticks · '+(x.elapsed_ms/1000).toFixed(3)+' s by bar close');
+}
+$('filters').onchange=update;$('reset').onclick=()=>{document.querySelectorAll('#filters select').forEach(el=>el.selectedIndex=0);$('ratio').selectedIndex=2;$('three').selectedIndex=1;update()};
+$('group').onchange=list;$('signal').onchange=draw;for(let id of ['prev','next'])$(id).onclick=()=>{$('signal').selectedIndex+=id==='prev'?-1:1;draw()};
+$('reveal').onclick=()=>{$('answer').hidden=!$('answer').hidden};
+$('grades').innerHTML=['A+','A','B'].map(g=>'<tr><td>'+g+'</td>'+[x=>x.full_ticks<10,x=>x.full_ticks>=10,x=>true].map(f=>{let a=data.filter(x=>x.v3===g&&f(x));return '<td>'+wins(a)+' / '+a.length+' · '+pct(wins(a),a.length)+'</td>'}).join('')+'</tr>').join('');
+update()
+</script></html>

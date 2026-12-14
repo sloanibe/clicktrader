@@ -1,0 +1,29 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>1:1 swing ruler</title>
+<style>body{background:#f5f7fa;color:#18263b;font:17px system-ui;margin:4% auto;padding:0 14px;max-width:960px}svg{width:100%;touch-action:none;cursor:crosshair;background:#c3c3c3;border-radius:12px}button{float:right;padding:8px 16px;border:1px solid #bbc6d1;border-radius:6px;background:white}text{font:600 18px system-ui}#read{font-variant-numeric:tabular-nums;font-weight:600}h2{margin:10px 0}</style>
+<button onclick="reset()">Reset</button><h2>1:1 swing ruler</h2>
+<p>Drag from the red bar’s upper wick to the last blue bar’s close. Try other heights to change the distance. Release to keep the lines.</p>
+<svg id="chart" viewBox="0 0 940 610">
+<g stroke="#151515" stroke-width="3"><path d="M54 260V400 M119 148V300 M184 68V180 M249 176V288 M314 228V368"/></g>
+<path fill="#1026fa" d="M35 260h38v60H35z M100 148h38v112H100z M295 228h38v88H295z"/>
+<path fill="#ee1414" d="M165 116h38v64H165z M230 192h38v96H230z"/>
+<path d="M0 510 Q110 345 180 337 T345 282" fill="none" stroke="#fff200" stroke-width="9"/>
+<g id="levels"></g></svg>
+<p id="read" aria-live="polite"></p><small>Interactive illustration only · 16 vertical pixels per tick · No orders placed</small>
+<script>
+const chart=document.querySelector('svg'),levels=document.querySelector('#levels'),read=document.querySelector('#read');
+let a,b,x,active=false;
+function reset(){a=68;b=228;x=184;draw()}
+function draw(){
+let n=Math.abs(b-a)/16,c=2*b-a,dir=b>a?'Long':'Short';
+let line=(y,start,color,label)=>'<path stroke="'+color+'" stroke-width="3" d="M'+start+' '+y+'H730"/><text x="742" y="'+(y+6)+'" fill="'+color+'">'+label+'</text>';
+let band=(y,color,ink)=>'<rect x="351" y="'+Math.min(b,y)+'" width="378" height="'+Math.abs(b-y)+'" fill="'+color+'"/>'+(n>=2?'<text text-anchor="middle" x="540" y="'+((b+y)/2+6)+'" fill="'+ink+'">'+n+' ticks</text>':'');
+levels.innerHTML=band(a,'#c8ecd7','#09633e')+band(c,'#f6cfcf','#98242c')+line(a,x,'#075a38','Target')+line(b,314,'#14284d','Entry')+line(c,314,'#9e1726','Stop')+'<path stroke="#15294a" stroke-dasharray="6 5" stroke-width="2" d="M'+x+' '+a+' L314 '+b+'"/>'+[[x,a],[314,b]].map(([u,v])=>'<circle cx="'+u+'" cy="'+v+'" r="6" fill="white" stroke="#15294a" stroke-width="3"/>').join('');
+read.textContent=n?dir+' · Reward '+n+' ticks · Risk '+n+' ticks · 1:1'+(c<10||c>600?' · Stop outside view':''):'Drag to the entry level';
+}
+function point(e){return new DOMPoint(e.clientX,e.clientY).matrixTransform(chart.getScreenCTM().inverse())}
+function snap(y){return Math.max(20,Math.min(580,68+16*Math.round((y-68)/16)))}
+chart.onpointerdown=e=>{chart.setPointerCapture(e.pointerId);active=true;let p=point(e);x=Math.min(p.x,314);a=b=snap(p.y);draw()};
+chart.onpointermove=e=>{if(active){b=snap(point(e).y);draw()}};
+chart.onpointerup=e=>{if(active){b=snap(point(e).y);active=false;draw()}};
+chart.onpointercancel=()=>{active=false;reset()};reset()
+</script>

@@ -1,0 +1,121 @@
+<section id="pullback-pressure-chart">
+  <h2>Pullback pressure</h2>
+  <div class="viz-row summary tabular-nums" aria-label="Rolling statistics">
+    <span class="text-muted">Illustrative · Last 20 bars</span>
+    <span id="pullback-median"></span>
+    <span id="pullback-quick"></span>
+    <span id="pullback-count"></span>
+  </div>
+  <svg role="img" aria-labelledby="pullback-title pullback-description"></svg>
+  <div class="viz-row legend text-small">
+    <span><i class="depth"></i>Depth through the dip</span>
+    <span><i class="extra"></i>Extra depth on reversal bar</span>
+  </div>
+</section>
+<style>
+  #pullback-pressure-chart .summary { margin-top: calc(var(--font-size-base, 14px) * .4); gap: 4px 16px; }
+  #pullback-pressure-chart svg { display: block; width: 100%; height: 315px; }
+  #pullback-pressure-chart svg text { fill: var(--foreground); }
+  #pullback-pressure-chart svg .axis { fill: var(--muted-foreground); }
+  #pullback-pressure-chart .legend { gap: 6px 16px; }
+  #pullback-pressure-chart .legend i { display: inline-block; width: .7em; height: .7em; margin-right: .35em; }
+  #pullback-pressure-chart .depth { fill: var(--viz-series-1, var(--blue)); background: var(--viz-series-1, var(--blue)); }
+  #pullback-pressure-chart .extra { fill: var(--orange); background: var(--orange); }
+  #pullback-pressure-chart .up { fill: var(--blue); stroke: var(--blue); }
+  #pullback-pressure-chart .down { fill: var(--red); stroke: var(--red); }
+  #pullback-pressure-chart .grid { stroke: var(--border); }
+  #pullback-pressure-chart .guide { stroke: var(--muted-foreground); stroke-dasharray: 3 5; opacity: .36; }
+</style>
+<script>
+(() => {
+  const root = document.getElementById('pullback-pressure-chart');
+  const svg = root.querySelector('svg');
+  // Each pair supplies direction and the adverse move from the prior close.
+  const pattern = [
+    [1, 2], [1, 3], [-1, 3], [1, 1], [1, 1],
+    [1, 2], [-1, 4], [1, 4], [1, 1], [1, 2],
+    [-1, 4], [-1, 3], [1, 2], [1, 1], [1, 2],
+    [-1, 2], [1, 3], [1, 2], [-1, 4], [1, 1]
+  ];
+  let close = 400;
+  const bars = pattern.map(([direction, excursion]) => {
+    const open = close + direction;
+    const low = direction > 0 ? close - excursion : close + excursion - 8;
+    const high = low + 8;
+    close = direction > 0 ? high : low;
+    return { open, high, low, close, direction };
+  });
+
+  const events = [];
+  let dipStart = null;
+  for (let index = 1; index < bars.length; index++) {
+    if (bars[index].direction < 0) {
+      dipStart ??= index;
+    } else if (dipStart !== null) {
+      const anchor = bars[dipStart - 1].close;
+      const dipLow = Math.min(...bars.slice(dipStart, index).map(bar => bar.low));
+      const extra = Math.max(0, dipLow - bars[index].low);
+      const depth = anchor - dipLow;
+      events.push({ index, count: index - dipStart, depth, extra, total: depth + extra });
+      dipStart = null;
+    }
+  }
+  const orderedDepths = events.map(event => event.total).sort((first, second) => first - second);
+  const middle = Math.floor(orderedDepths.length / 2);
+  const median = (orderedDepths[middle] + orderedDepths[Math.floor((orderedDepths.length - 1) / 2)]) / 2;
+  const quick = events.filter(event => event.count === 1).length;
+  root.querySelector('#pullback-median').textContent = median + ' ticks median';
+  root.querySelector('#pullback-quick').textContent = Math.round(100 * quick / events.length) + '% one-bar dips';
+  root.querySelector('#pullback-count').textContent = events.length + ' pullbacks';
+
+  function draw() {
+    const width = Math.floor(svg.getBoundingClientRect().width);
+    if (width < 100) return;
+    const step = (width - 54) / bars.length;
+    const x = index => 8 + (index + 0.5) * step;
+    const yPrice = price => 167 - (price - 400) * 2.55;
+    const yDepth = depth => 303 - depth * 6.6;
+    const line = (x1, y1, x2, y2, style) =>
+      '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" class="' + style + '"/>';
+    const label = (xPos, yPos, value, style = '', align = 'start') =>
+      '<text x="' + xPos + '" y="' + yPos + '" class="text-small ' + style + '" text-anchor="' + align + '">' + value + '</text>';
+    const rect = (center, top, size, height, style) =>
+      '<rect x="' + (center - size / 2) + '" y="' + top + '" width="' + size + '" height="' + height + '" class="' + style + '"/>';
+    const size = Math.min(15, step * 0.66);
+    const right = width - 40;
+    const markup = [
+      '<title id="pullback-title">Range bars and pullback depth</title>',
+      '<desc id="pullback-description">Five illustrative pullbacks. A dot identifies each reversal candle. A stacked column below each reversal shows total depth in ticks, with the upper segment showing extra depth reached on the reversal candle.</desc>',
+      label(8, 17, 'Range bars · uptrend'),
+      label(8, 197, 'Pullback depth · ticks'),
+      ...[400, 416, 432, 448].map(price =>
+        line(8, yPrice(price), right, yPrice(price), 'grid') +
+        label(right + 5, yPrice(price) + 4, (price / 4).toFixed(0), 'axis')),
+      ...[0, 4, 8, 12].map(depth =>
+        line(8, yDepth(depth), right, yDepth(depth), 'grid') +
+        label(right + 5, yDepth(depth) + 4, depth, 'axis')),
+      ...events.map(event => line(x(event.index), yPrice(bars[event.index].low) + 12,
+        x(event.index), yDepth(event.total) - 17, 'guide')),
+      ...bars.map((bar, index) => {
+        const style = bar.direction > 0 ? 'up' : 'down';
+        return line(x(index), yPrice(bar.high), x(index), yPrice(bar.low), style) +
+          rect(x(index), yPrice(Math.max(bar.open, bar.close)), size,
+            Math.abs(yPrice(bar.close) - yPrice(bar.open)), style);
+      }),
+      ...events.map(event =>
+        '<circle cx="' + x(event.index) + '" cy="' + (yPrice(bars[event.index].low) + 9) +
+        '" r="3" class="depth"/>' +
+        '<g data-tooltip="' + event.total + ' ticks deep · ' + event.extra +
+        ' extra on reversal · ' + event.count + ' countertrend ' + (event.count === 1 ? 'bar' : 'bars') + '">' +
+        rect(x(event.index), yDepth(event.depth), size, yDepth(0) - yDepth(event.depth), 'depth') +
+        rect(x(event.index), yDepth(event.total), size, yDepth(event.depth) - yDepth(event.total), 'extra') +
+        label(x(event.index), yDepth(event.total) - 5, event.total, '', 'middle') +
+        '</g>'),
+    ];
+    svg.setAttribute('viewBox', '0 0 ' + width + ' 315');
+    svg.innerHTML = markup.join('');
+  }
+  draw();
+  new ResizeObserver(draw).observe(svg);
+})();
+</script>

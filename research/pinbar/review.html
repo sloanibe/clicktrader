@@ -1,0 +1,98 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RangeBar 8 Pin Bar · Replay desk</title>
+<style>
+*{box-sizing:border-box}body{background:#edf2f6;color:#182e41;font:16px system-ui;margin:3vh auto;padding:0 16px;max-width:1060px}
+main{background:white;box-shadow:0 8px 35px #203e5810;border-radius:16px;padding:clamp(12px,3vw,30px)}
+h1{font-size:clamp(21px,3vw,29px);letter-spacing:-.6px;margin:8px 0 18px}
+small,summary{font-size:14px;color:#486379}b{font-weight:650}header,nav,footer,section{display:flex;flex-wrap:wrap;align-items:center;gap:9px}header,footer{justify-content:space-between}
+button,select,input{font:inherit;background:#fff;color:inherit;border:1px solid #cad6e0;border-radius:7px;padding:8px;cursor:pointer;max-width:100%}button:hover{background:#e8f1fd}#next{background:#193956;color:white}button:disabled{opacity:.45;cursor:default}section{margin:20px 0 9px}section b{font-size:20px}#tag{padding:4px 9px;background:#d8eeed;border-radius:5px}
+svg{display:block;width:100%;border-radius:9px;background:#f3f6fa}#metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:12px 0 20px}#metrics b{display:block;font-size:18px;font-variant-numeric:tabular-nums}summary{cursor:pointer}details{margin-top:18px;line-height:1.55}#result{font-weight:600}#date{margin-left:auto}aside{display:flex;align-items:center;gap:6px}input{width:78px}#info{padding:8px 0}
+</style>
+<main>
+<header><small>MESZ26 &nbsp; / &nbsp; 7-TICK BARS &nbsp; / &nbsp; NOV 2 – DEC 11, 2026</small><small>Historical study · Pacific time</small></header>
+<h1>RangeBar 8 Pin Bar <span style="font-weight:400"> / Visual review</span></h1>
+<nav>
+<select aria-label="Signal set" id="set" hidden><option value="">V2 signals</option><option value="excluded">Excluded V1 pins</option></select>
+<select aria-label="Time window" id="windowSelect"><option value="">Full session</option><option value="Open">06:30 – 08:00</option><option value="Mid">08:00 – 11:00</option><option value="Late">11:00 – 13:00</option><option value="noon">12:00 – 13:00</option><option value="first">First after 11</option></select>
+<select aria-label="Body" id="body"><option value="">All bodies</option><option value="0">PB0</option><option value="1">PB1</option><option value="2">PB2</option></select>
+<select aria-label="Reach" id="reach"><option value="">Any reach</option><option value="yes">Reached prior open</option><option value="no">Missed by 1–2 ticks</option></select>
+<select aria-label="Direction" id="side"><option value="">Both sides</option><option>Long</option><option>Short</option></select>
+<select aria-label="Replay" id="active"><option value="">All signals</option><option value="yes" selected>Non-overlapping</option></select>
+<select aria-label="Pin order" id="order"><option value="">All pins in run</option><option value="first">First in run</option><option value="repeat">Repeats</option></select>
+</nav>
+<section><b id="tag"></b><b id="name"></b><span id="date"></span></section>
+<svg viewBox="0 0 960 336" role="img" aria-label="Twenty-two bars ending at the selected signal"></svg>
+<small id="info"></small><div id="metrics"></div>
+<footer><aside><button id="prev">← Back</button><button id="next">Next →</button><small id="count"></small></aside><aside><label for="jump">Study P</label><input type="number" min="1" id="jump"><button id="go">Go</button></aside><button id="show">Reveal replay</button></footer>
+<p id="result" aria-live="polite"></p>
+<details><summary>Reference examples and reading the chart</summary>
+<p><button id="morning">Nov 12 · 07:00:47</button> <button id="late">Nov 12 · 12:20:35</button></p>
+<p>The chart stops at the signal. Gold shows EMA8, black shows EMA24 and the dashed line marks the prior open. Slopes are measured over three bars. Air measures the gap between the nearest wick and EMA8. PB0, PB1 and PB2 give body size in ticks. Clear bars exclude the pin itself.</p>
+<p>P numbers match the MESZ26 V1 chart. A run begins with a new EMA ordering or a new session. Pin order includes hidden overlaps. Jumping to an ID clears filters. Arrow keys step through the filtered list. A replay assumes entry at the close, +7 target, −14 stop and the first non-losing opposite close after profit. Results exclude costs. Signals during an open position are displayed for inspection only.</p></details>
+</main>
+<script>
+const source=__PINS__;
+const v2=source.length>0&&'v1' in source[0];
+const all=source.filter(p=>p.pin),excluded=source.filter(p=>!p.pin);
+const $=s=>document.querySelector(s), first=new Set();let prevDay='';
+
+let list=all,pos=0;
+if(v2){
+ $('#set').hidden=false;
+ $('h1').firstChild.textContent='RangeBar 8 Pin Bar V2 ';
+ $('details p:last-child').textContent='V2 requires four ticks of wick clearance and a 55° directional 24 EMA slope. P numbers match the V2 chart. Compare excluded V1 pins using the first menu. Jump by V2 ID or excluded V1 ID in its respective list. Overlap and run order follow the selected version. Isolated replays enter at the close and deduct two ticks per exit. The +7 net goal needs nine ticks, a stop loses 16, and opposite closes must preserve net breakeven. No daily limit applies.';
+}
+function pool(){return $('#set').value?excluded:all}
+function pinId(p){return p.pin||p.v1}
+function filter(){
+ const [mode,w,b,r,s,a,o]=Array.from(document.querySelectorAll('select'),e=>e.value);
+ $('#active').disabled=Boolean(mode);
+ $('#order').disabled=Boolean(mode);
+ $('label[for="jump"]').textContent=mode?'V1 P':v2?'V2 P':'Study P';
+ if(mode){$('#active').value='';$('#order').value=''}
+ first.clear();prevDay='';
+ for(const p of pool())if(p.block==='Late'&&p.day!==prevDay){first.add(pinId(p));prevDay=p.day}
+ list=pool().filter(p=>(!w||p.block===w||(w==='first'&&first.has(pinId(p)))||(w==='noon'&&p.time.slice(11,16)>='12:00'))&&(!b||p.body===Number(b))&&(!r||(p.reach>=0)===(r==='yes'))&&(!s||s===p.side)&&(!a||p.accepted)&&(!o||(p.order===1)===(o==='first')));pos=0;render()
+}
+function jump(n){
+ const idx=pool().findIndex(p=>pinId(p)===n);
+ if(idx<0){$('#result').textContent='P'+n+' is outside the selected signal set.';return}
+ document.querySelectorAll('select:not(#set)').forEach(e=>e.selectedIndex=0);
+ filter();pos=idx;render()
+}
+function example(n){
+ const p=source.find(p=>p.v1===n||(!v2&&p.pin===n));
+ $('#set').value=p.pin?'':'excluded';jump(pinId(p))
+}
+function render(){
+ const p=list[pos];$('#prev').disabled=pos===0;$('#next').disabled=pos>=list.length-1;
+ $('#show').disabled=!p;$('#show').textContent='Reveal replay';$('#result').textContent='';
+ $('#count').textContent=(p?pos+1:0)+' of '+list.length;
+ if(!p){$('#name').textContent='No matching signals';for(const id of ['#tag','#date','#metrics','#info','svg'])$(id).innerHTML='';return}
+ $('#jump').value=pinId(p);$('#tag').textContent=p.reason?'V1 P'+p.v1+' · excluded':'P'+p.pin+(v2?' (V1 P'+p.v1+')':'');$('#name').textContent=p.side+' · PB'+p.body+' · '+p.price.toFixed(2);
+ $('#date').textContent=p.time;$('#info').textContent=p.reason?'Excluded by V2 · '+p.reason:'Gold  8 EMA     /     Black  24 EMA     /     Dashed  prior open     /     Pin '+p.order+' in run · '+p.age+' bars aligned'+(p.accepted?'':'     /     Overlap · excluded');
+ const g=p.bars,lo=Math.floor(Math.min(...g.flatMap(z=>[z[3],z[5],z[6]]))-3),hi=Math.ceil(Math.max(...g.flatMap(z=>[z[2],z[5],z[6]]))+3);
+ const x=i=>30+i*39,y=v=>12+(hi-v)*280/(hi-lo);
+ let h='<rect x="830" width="38" height="300" fill="#dae6f5"/>';
+ const step=4*Math.ceil((hi-lo)/24);
+ for(let v=Math.ceil(lo/step)*step;v<hi;v+=step)h+='<path stroke="#dce4ed" d="M0 '+y(v)+'H878"/><text x="882" y="'+(y(v)+5)+'" fill="#40586b">'+(v/4).toFixed(2)+'</text>';
+ for(const j of [6,5])h+='<polyline fill="none" stroke-width="3.5" stroke="'+(j===5?'#d39400':'#1c2833')+'" points="'+g.map((z,i)=>x(i)+','+y(z[j])).join(' ')+'"/>';
+ g.forEach(([t,o,high,l,c],i)=>{
+ const color=c===o?'#152a40':c>o?'#2357cc':'#ce3a41';
+ h+='<g stroke="'+color+'" stroke-width="2"><title>'+t+'  O '+o/4+' H '+high/4+' L '+l/4+' C '+c/4+'</title><path d="M'+x(i)+' '+y(high)+'V'+y(l)+'"/><rect x="'+(x(i)-7)+'" y="'+y(Math.max(o,c))+'" width="14" height="'+Math.max(1,Math.abs(y(c)-y(o)))+'" fill="'+color+'"/></g>';
+ if([1,6,11,16,21].includes(i))h+='<text text-anchor="middle" fill="#40586b" x="'+x(i)+'" y="323">'+t.slice(0,8)+'</text>'});
+ $('svg').innerHTML=h+'<path stroke="#1e706a" stroke-width="2" stroke-dasharray="5 4" d="M787 '+y(g[20][1])+'H878"/>';
+ const sign=p.side==='Long'?1:-1;
+ $('#metrics').innerHTML=[['8 EMA',(sign*p.fast).toFixed(1)+'°'],['24 EMA',(sign*p.slow).toFixed(1)+'°'],['Tail',p.tail+' ticks'],['Prior open',p.reach===0?'Touch':p.reach<0?-p.reach+'t short':p.reach+'t beyond'],['Wick air',p.air.toFixed(1)+'t'],['Prior clear',p.clear+' bars'],['Formation',p.seconds.toFixed(2)+'s']].map(([k,v])=>'<div><small>'+k+'</small><b>'+v+'</b></div>').join('');
+}
+document.querySelectorAll('select').forEach(e=>e.onchange=filter);
+$('#set').onchange=()=>{$('#active').value=$('#set').value?'':'yes';filter()};
+$('#go').onclick=()=>jump(+$('#jump').value);$('#morning').onclick=()=>example(127);$('#late').onclick=()=>example(135);
+$('#jump').onkeydown=e=>{if(e.key==='Enter')$('#go').click()};
+$('#prev').onclick=()=>{if(pos>0){pos--;render()}};$('#next').onclick=()=>{if(pos+1<list.length){pos++;render()}};
+document.onkeydown=e=>{if(['INPUT','SELECT'].includes(e.target.tagName))return;if(e.key==='ArrowRight')$('#next').click();if(e.key==='ArrowLeft')$('#prev').click()};
+$('#show').onclick=()=>{const p=list[pos],hide=!!$('#result').textContent;
+ $('#result').textContent=hide?'':(p.accepted||p.reason?'':'Isolated replay · ')+p.status+(p.ticks==null?'':' · '+(p.ticks>0?'+':'')+p.ticks+' ticks · '+p.exit_time.slice(11));
+ $('#show').textContent=hide?'Reveal replay':'Hide replay'};
+filter()
+</script></html>

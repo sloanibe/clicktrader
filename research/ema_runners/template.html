@@ -1,0 +1,63 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MES · Pullbacks and runners</title>
+<style>
+*{box-sizing:border-box}body{max-width:1170px;margin:auto;padding:30px 4%;color:#193445;background:#f4f6f8;font:15px/1.55 system-ui,sans-serif;font-variant-numeric:tabular-nums}h1{font:clamp(32px,5vw,52px)/1.12 Georgia,serif;margin:6px 0 12px}h2{margin:0;font-size:21px}p{color:#42586a;max-width:94ch;margin:8px 0}section{background:white;border:1px solid #d9e1e4;padding:20px;border-radius:12px;margin:18px 0}.kicker{letter-spacing:.16em;font-size:12px;font-weight:750;text-transform:uppercase;color:#08705c}.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:10px 0}select{border:1px solid #b7c9ce;background:white;padding:8px;border-radius:6px;color:#213c4b;font-size:14px;max-width:100%}label{font-size:13px;color:#42586a}.scroll{overflow:auto;margin:12px 0;max-height:370px}table{border-collapse:collapse;width:100%;text-align:right;white-space:nowrap;font-size:14px}td,th{padding:8px;border-bottom:1px solid #e2e9e9}td:first-child,th:first-child{text-align:left;position:sticky;left:0;background:white}thead th{position:sticky;top:0;background:#f3f7f8;font-size:12px;color:#41586a;z-index:2}thead th:first-child{background:#f3f7f8;z-index:3}tr:hover td{background:#f5faf9}.up,a{color:#00705a}.down{color:#ad443c}.small{font-size:13px}.key{display:inline-block;border-top:3px solid currentColor;width:20px;vertical-align:middle;margin:0 5px 0 12px}.plot{min-width:590px}svg{display:block;width:100%}summary{cursor:pointer;color:#006953;font-weight:600}.em{color:#096650;font-weight:700}footer{font-size:14px} @media(max-width:620px){body{padding:20px 3%}section{padding:12px}}
+</style>
+<div class="kicker">MES · 2026 · Pacific time</div>
+<h1>Two averages in, 8 EMA runners</h1>
+<p>Both the 8 and 24 EMA qualify for the first pullback. After a loss, only 8 EMA pullbacks qualify. November 20 and December 9 are set aside throughout. Results are simulated net ticks for one contract.</p>
+<section><h2>Does bar size change the result?</h2>
+<div class="row"><select id="sample" aria-label="Date group"><option value="all">56 matched sessions</option><option value="native">24 native chart sessions</option><option value="ask">32 reconstructed sessions</option></select>
+<select id="geo" aria-label="Setup geometry"><option value="scaled">Scale setup distances to the bar</option><option value="fixed">Keep original tick distances</option></select>
+<select id="goal" aria-label="Brackets"><option value="fixed">+7 / −14 ticks</option><option value="bar">+1 / −2 bars</option></select></div>
+<div class="row"><label>Execution <select id="stress"><option value="base">Next open</option><option value="worse">Entry one tick worse</option><option value="delay">Entry one bar later</option><option value="extra">Extra cost, reset brackets</option><option value="fee">Extra fee, same orders</option><option value="through">Trade through target</option><option value="retrace">Adverse intrabar order</option></select></label><span class="small">Execution and date group apply to both tables.</span></div>
+<div class="scroll" id="bars"></div>
+<p class="small" id="note"></p>
+</section>
+<section><h2>Seven-tick entries and exits</h2>
+<p>The first target is +7 with 14 ticks at risk. Later trades can run until a profitable opposing candle. Each row changes the rule indicated. “First” and “Later” show their separate contributions.</p>
+<div class="scroll" id="plans"></div>
+<details><summary>How to read these rules</summary>
+<p><b>Clear bodies</b> requires the two immediately preceding bars to have bodies against the trend and the signal body to point with the trend. It applies only to the first trade. <b>Exactly two</b> counts consecutive opposing closes at the bar extreme. <b>Fast market</b> requires 20 bar intervals in three minutes or less for the first setup.</p>
+<p><b>Protect +7</b> raises the stop on a runner when the day reaches +10 including that trade's open profit. The new stop aims to preserve +7 if the move reverses. <b>Budget</b> skips a new trade when another full stop could put the day below −28. The other rows allow repeated attempts. “Low” is the lowest intraday P&amp;L from the start of a day.</p>
+</details></section>
+<section><h2>When did the runners help?</h2>
+<p>The following chart uses the original seven-tick setup and base fills on the full 56-session sample. Each point is one day, including days with no trade.</p>
+<div class="small"><span class="key" style="color:#057a68"></span>Open-ended runners <span class="key" style="color:#ab6328"></span>Repeat +7</div>
+<div class="scroll"><div id="curve" class="plot"></div></div>
+<p>Runners gained 159 ticks over repeating +7. November 19 accounted for 88 of those ticks. On that day the strategy fell to −50 intraday and finished at +18 after two 30-tick winners. A 28-tick risk budget stopped earlier.</p>
+<p>Of 17 losing starts, 11 had an eligible follow-up and five recovered to +7. The 24 native sessions contributed all five recoveries. The 32 reconstructed sessions came from a different market period.</p>
+<details><summary>Inspect the 17 losing starts</summary><div class="scroll" id="paths"></div></details></section>
+<footer><a href="comparison.csv">Bar sizes</a> · <a href="days.csv">Daily results</a> · <a href="ledger.csv">Trades</a> · <a href="influence.csv">Single-day effects</a> · <a href="mixed.csv">Switching charts</a> · <a href="../README.md">Methods</a></footer>
+<script>
+const [sizes,policies,days,paired]=__DATA__;
+const el=id=>document.getElementById(id),val=id=>el(id).value;
+const signed=n=>n>0?'+'+n:String(n).replace('-','−');
+const fmt=n=>'<b class="'+(n<0?'down':n>0?'up':'')+'">'+signed(n)+'</b>';
+function table(id,head,rows){
+ el(id).innerHTML='<table><thead><tr>'+head.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+}
+const fields=['Traded','First wins','Recovered','Goal days','By 8 AM','First','Later','Total','Worst','Low'];
+const row=r=>[r.active,r.wins,r.recovered,r.hit+' / '+r.days,r.early,...[r.first,r.later,r.net,r.worst,r.trough].map(fmt)];
+const names={original:'Original',fixed_again:'Repeat +7',two:'Exactly two',body:'Clear bodies',both_body_floor3:'Clear bodies + protect +7',pace180:'Fast market',budget:'Original + budget',body_budget:'Clear bodies + budget'};
+function draw(){
+ const match=r=>r.group===val('sample')&&r.stress===val('stress');
+ const data=sizes.filter(r=>match(r)&&r.geometry===val('geo')&&r.payoff===val('goal')&&r.restriction==='open'&&(r.width<10||r.group==='ask'));
+ table('bars',['Range',...fields],data.map(r=>[r.width+' ticks',...row(r)]));
+ table('plans',['Rule',...fields],Object.entries(names).map(([k,label])=>[label,...row(policies.find(r=>match(r)&&r.policy===k))]));
+ el('note').textContent=val('sample')==='ask'?'All four sizes use the same historical ask updates. The 10-tick data are reconstructed.':'To include 10 ticks, choose the 32 reconstructed sessions. Only 7, 8 and 9 have native charts for this period.';
+}
+for(const s of document.querySelectorAll('select'))s.onchange=draw;
+draw();
+let svg='<svg viewBox="0 0 900 230" role="img" aria-label="Cumulative ticks for both exit policies">';
+let x=i=>55+i*14.6, y=n=>176-n*.75;
+for(let k of [-50,0,50,100,150,200])svg+='<path d="M48 '+y(k)+' H880" stroke="'+(k===0?'#9aafba':'#e4eaed')+'"/><text x="40" y="'+(y(k)+4)+'" text-anchor="end" font-size="12" fill="#41586a">'+signed(k)+'</text>';
+for(const [key,color] of [['fixed_again','#ab6328'],['original','#057a68']]){
+ let total=0,points=['55,176'],dots='';
+ paired.forEach((r,i)=>{total+=r[key];points.push(x(i+1)+','+y(total));dots+='<circle cx="'+x(i+1)+'" cy="'+y(total)+'" r="2.8" fill="'+color+'"><title>'+r.day+' · '+signed(r[key])+' day · '+signed(total)+' total</title></circle>'});
+ svg+='<polyline fill="none" stroke-width="2.6" stroke="'+color+'" points="'+points.join(' ')+'"/>'+dots+'<text x="880" text-anchor="end" y="'+(y(total)-10)+'" fill="'+color+'" font-size="14">'+signed(total)+'</text>';
+}
+svg+='<path d="M'+x(32.5)+' 8 V216" stroke="#9faeb7" stroke-dasharray="5 4"/><text x="160" y="18" fill="#455f71" font-size="13">Reconstructed · June–September</text><text x="550" y="18" fill="#455f71" font-size="13">Native · November–December</text></svg>';
+el('curve').innerHTML=svg;
+table('paths',['Day','First EMA','Trade sequence in ticks','Low','Close','Repeat +7'],days.filter(r=>r.policy==='original'&&r.losses).map(r=>[r.day,r.initial,r.path.split(' ').map(n=>signed(+n)).join(' → '),fmt(r.low),fmt(r.net),fmt(paired.find(d=>d.day===r.day).fixed_again)]))
+</script></html>

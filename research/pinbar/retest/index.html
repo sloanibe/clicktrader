@@ -1,0 +1,69 @@
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MESZ26 · A retest after a stop</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f9;color:#122d41;font:16px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}main{max-width:1040px;margin:auto;padding:26px 16px 60px}header{border-top:4px solid #12685f;padding:14px 0}header b{font-size:12px;color:#11675f;letter-spacing:.09em}h1{font-size:clamp(26px,4vw,42px);line-height:1.15;letter-spacing:-.035em;margin:12px 0}h2{font-size:21px;margin:0 0 8px}p{margin:5px 0 12px;max-width:87ch}section{background:white;border-radius:12px;padding:20px;border:1px solid #dbe4ec;margin-bottom:15px}.meter{display:flex;overflow:hidden;border-radius:6px;height:15px;margin:12px 0}.meter div:first-child{background:#087665;width:55.5%}.meter div:nth-child(2){background:#c57a25;width:37.5%}.meter div:last-child{background:#7f91a1;width:7%}.nums{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px}.nums strong{display:block;font-size:23px}.nums div{font-size:14px}small{color:#516576}button,select{max-width:100%;font:inherit;color:#1b4264;border:1px solid #bfd0dd;border-radius:6px;background:white;cursor:pointer;padding:7px 10px}.line{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}.line button{font-weight:bold}button:disabled{opacity:.45}a{color:#145b8a;margin-right:12px}.clip{overflow:auto}svg{display:block;width:100%;min-width:640px}svg text{font-size:14px;fill:#394e61}#summary{padding:9px 14px;background:#edf5f7;border-radius:7px}#detail{font-weight:550}table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:15px;text-align:right}td,th{border-bottom:1px solid #dee6ef;padding:8px}th:first-child,td:first-child{text-align:left}th{font-size:13px;background:#f3f6f9}footer{font-size:14px} @media(max-width:620px){main{padding:15px 9px}section{padding:12px}.nums div{font-size:12px}}
+</style>
+<main>
+<header><b>MESZ26 &nbsp; / &nbsp; NOV 2 – DEC 11, 2026 &nbsp; / &nbsp; 30 SESSIONS</b>
+<h1>Which price did the market reach first?</h1>
+<p>Price revisited the prior swing in 347 of 373 setups. It got there before the equal-distance stop in 207. Both levels traded in 316 cases during the available session.</p>
+<div class="meter"><div></div><div></div><div></div></div>
+<div class="nums"><div><strong style="color:#076755">207 · 55.5%</strong>Target first</div><div><strong style="color:#945009">140 · 37.5%</strong>Stop first, then retest</div><div><strong>26 · 7.0%</strong>Stop first, no observed retest</div></div></header>
+<section><h2>Review the entries</h2>
+<div class="line"><select id="group" aria-label="Entry rule"><option value="standard">Three or four consecutive bars</option><option value="first">First qualifying setup each day</option><option value="second">Second candle reclaims the 24</option><option value="wait">Three-bar slope turns back</option><option value="legs">Interrupted pullback with a deeper second leg</option></select>
+<select id="filter" aria-label="Result"><option value="all">All outcomes</option><option value="target">Target first</option><option value="late">Retest after stop</option><option value="miss">No observed retest</option></select></div>
+<p id="explain"></p><div id="summary"></div>
+<div class="line"><button id="prev" aria-label="Previous example">‹</button><select id="case" aria-label="Example"></select><button id="next" aria-label="Next example">›</button><small id="position"></small></div>
+<div id="graph"><div class="clip"><svg id="svg" role="img" aria-label="Seven-tick range bars with swing, entry and stop" viewBox="0 0 940 348"></svg></div>
+<p id="detail"></p><small>Gold is the 8 EMA and black is the 24 EMA. The chart ends at the first exit. Hover over a bar for OHLC prices. Times are Pacific bar closes.</small></div>
+</section>
+<section><h2>How far did price pull back?</h2>
+<p>For these seven-tick bars the entry candle recovered seven ticks from the deepest wick. A pullback of 21–28 ticks left 14–21 ticks to the target.</p>
+<div class="clip"><table><thead><tr><th>Full pullback</th><th>Retests</th><th>Target first</th><th>Open</th><th>Ticks</th></tr></thead><tbody>
+<tr><td>14–21 ticks</td><td>280 / 301</td><td>168 / 300 · 56.0%</td><td>1</td><td>−222</td></tr>
+<tr><td>22–28 ticks</td><td>286 / 309</td><td>171 / 309 · 55.3%</td><td>0</td><td>−96</td></tr>
+<tr><td>29+ ticks</td><td>33 / 37</td><td>19 / 36 · 52.8%</td><td>1</td><td>−26</td></tr>
+</tbody></table></div><small>Target-first rates use resolved setups. Retests count observed returns, even after a stop. The top panel uses remaining room, so these depth groups overlap it.</small></section>
+<section><h2>What changed when we waited?</h2>
+<p>With 14–21 ticks remaining, the immediate test gave 55.4%, 55.5% and 54.1% target-first rates using one-, three- and five-bar slopes. A one-bar slope changes sign as soon as price crosses the EMA. The three-bar slope can still point against the trade.</p>
+<p>Waiting for that three-bar slope to recover added 14 entries, including 10 winners. Only five started with the close on the wrong side of the 24. Broadening the pullback to three through six bars gave 24 wins in 42, for +12 ticks. Charging one more tick per trade reduced this to −30.</p>
+<p>The first qualifying setup each day earned +107 ticks across 30 sessions. The 343 later setups lost 219 ticks. In 32 older MESU26 sessions, 19 of 31 first entries won for +36 ticks. These samples are too small to establish a durable advantage.</p></section>
+<section><h2>Replay assumptions</h2>
+<p>From 06:30 until 13:00, start with a new swing extreme, three-bar 8 and 24 EMA slopes of at least 40° and 45° in the trend direction and eight ticks of separation. Keep the EMAs in order. At entry, allow a flat 24 EMA. Use an equal-distance stop and target, no early exit, no entry cost, two ticks per exit and no commissions.</p>
+<p>These are separate historical tests. Some setups appear in multiple tests. The main 373 were all resolved, but one later return path ended at a data gap. A resample of whole dates gives an approximate 95% range of 51.9%–58.8% for the target-first rate. No adjustment for choosing rules on this history.</p>
+<small>All prices come from ask bars. No bid history or actual fills. The installed indicator is unchanged.</small></section>
+<footer><a href="Z_paths.csv">All 373 paths</a><a href="Z_second.csv">Second candles</a><a href="Z_interrupted.csv">Interrupted pulls</a><a href="README.md">Methods</a><a href="retest.zip">Research archive</a></footer>
+</main>
+<script>
+const data=ALL_SIGNALS;
+const el=id=>document.getElementById(id),money=v=>Number(v).toFixed(2),sign=v=>v>0?'+'+v:String(v);
+const msg={standard:'Enter on the first reversal close with 14–21 ticks left and a non-adverse three-bar slope on the 24 EMA.',first:'Take just the earliest qualifying standard entry across the whole session. Stop for the day after that trade.',second:'After three to six opposing bars, the first reversal closed on the wrong side of the 24. The next trend-colored candle crossed back within three bars. The one-bar slope turned with it.',wait:'After three or four opposing bars, wait up to three more closes for the three-bar 24 EMA slope to turn favorable and a trend-colored close beyond the 24.',legs:'After a brief bounce, price made a deeper pullback before reversing. Keep the original target and require three to six opposing candles across both legs.'};
+let rows=[],idx=0;
+function update(){
+ const group=el('group').value,f=el('filter').value;
+ rows=data.filter(r=>(group==='first'?r.first:r.group===group)&&(f==='all'||(f==='target'?r.status==='target':f==='late'?r.status==='stop'&&r.hit_time:!r.hit_time)));
+ el('explain').textContent=msg[group];
+ el('case').innerHTML=rows.map((r,i)=>'<option value="'+i+'">'+r.day.slice(5)+' · '+r.time.slice(0,8)+' · '+r.side+'</option>').join('');
+ const wins=rows.filter(r=>r.status==='target').length;
+ el('summary').textContent=rows.length?rows.length+' setups   ·   '+rows.filter(r=>r.hit_time).length+' retests   ·   '+wins+' targets first ('+(100*wins/rows.length).toFixed(1)+'%)   ·   '+sign(rows.reduce((s,r)=>s+Number(r.pnl),0))+' ticks':'No matching setups.';
+ draw(0)
+}
+function draw(i){
+ idx=i;el('case').value=i;el('prev').disabled=i===0;el('next').disabled=i>=rows.length-1;
+ el('position').textContent=rows.length?(i+1)+' of '+rows.length:'';el('graph').hidden=!rows.length;
+ if(!rows.length)return;
+ const r=rows[i],a=r.series,lo=Math.min(+r.stop,+r.origin,...a.map(v=>Math.min(v[3],v[6])))-.5,hi=Math.max(+r.stop,+r.origin,...a.map(v=>Math.max(v[2],v[6])))+.5;
+ const x=k=>24+k*705/(a.length-1),y=p=>14+286*(hi-p)/(hi-lo),w=Math.min(13,430/a.length);
+ let html='<rect x="'+x(15)+'" width="'+(738-x(15))+'" y="4" height="310" fill="#f3f7fa"/>';
+ for(const [k,tint] of [[6,'#172c3a'],[5,'#e2a00c']])html+='<polyline stroke="'+tint+'" fill="none" stroke-width="3" points="'+a.map((v,j)=>x(j)+','+y(v[k])).join(' ')+'"/>';
+ a.forEach(([time,o,h,l,c],j)=>{const col=c>o?'#2954cc':'#da3742';
+ html+='<g><title>'+time+' O '+money(o)+' H '+money(h)+' L '+money(l)+' C '+money(c)+'</title><path stroke="#354554" stroke-width="1.4" d="M'+x(j)+' '+y(l)+' V'+y(h)+'"/><rect x="'+(x(j)-w/2)+'" y="'+y(Math.max(o,c))+'" width="'+w+'" height="'+Math.max(1,Math.abs(y(o)-y(c)))+'" fill="'+col+'"/></g>'});
+ for(const [label,v,tint,k] of [['Target',r.origin,'#00654f',0],['Entry',r.entry,'#274887',15],['Stop',r.stop,'#aa303b',15]]){
+ html+='<path stroke="'+tint+'" stroke-width="1.6" stroke-dasharray="6 4" d="M'+x(k)+' '+y(v)+' H750"/><text x="760" y="'+(y(v)+4)+'" style="fill:'+tint+';font-weight:650">'+label+'  '+money(v)+'</text>'}
+ if (r.initial!==15)html+='<circle cx="'+x(r.initial)+'" cy="'+y(a[r.initial][4])+'" r="6" fill="white" stroke="#994300" stroke-width="2.5"><title>First bounce</title></circle>';
+ html+='<circle cx="'+x(15)+'" cy="'+y(r.entry)+'" r="5" fill="#274887" stroke="white"/><text x="12" y="334">'+(r.initial===15?'':'○ First bounce   ·   ')+r.side+' at '+r.time+'</text><text x="746" text-anchor="end" y="334">'+(r.status==='stop'?'Stop':'Target')+' at '+r.exit_time+'</text>';
+ el('svg').innerHTML=html;
+ el('detail').textContent=r.room+' ticks each way. '+(r.status==='target'?'Target reached first.':r.hit_time?'Stopped out. The target traded later on the bar ending at '+r.hit_time+'.':'Stopped out. No retest observed before the data ended.')+' Result after exit cost was '+sign(+r.pnl)+' ticks.';
+}
+el('case').onchange=e=>draw(+e.target.value);el('prev').onclick=()=>draw(idx-1);el('next').onclick=()=>draw(idx+1);el('group').onchange=update;el('filter').onchange=update;update()
+</script></html>

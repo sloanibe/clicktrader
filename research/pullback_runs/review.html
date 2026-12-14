@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>First pullback · MES replay</title>
+<style>
+:root{--ink:#172d39;--slate:#485e69;--line:#d3dfdf;--green:#096c59;--red:#ae3c38}
+*{box-sizing:border-box}body{background:#f3f6f6;color:var(--ink);margin:auto;max-width:1350px;padding:32px 4%;font:15px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+h1,h2,h3,p{margin:0}h1{font:clamp(31px,4.5vw,52px)/1.2 Georgia,serif;margin:7px 0}p{color:var(--slate);max-width:90ch}
+.kicker{font-weight:750;color:var(--green);letter-spacing:.15em;font-size:12px;text-transform:uppercase}
+header,.tools,.lead,.tileHead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.tools{margin:22px 0 12px}.inline{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+button,select{cursor:pointer;padding:9px 11px;font:inherit;font-size:14px;border-radius:6px;background:white;border:1px solid #b0c2c5;color:var(--ink);max-width:100%}
+button:hover,select:hover{background:#eef8f9}button:focus-visible,select:focus-visible{outline:3px solid #399795}
+#reveal{background:var(--green);color:white;border:none;padding:10px 15px}#reveal:hover{background:#0c4c40}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}article,section{padding:18px;background:white;min-width:0;border:1px solid var(--line);border-radius:11px}
+section{margin-top:25px;padding:22px}h2{font-size:20px}h3{font-size:17px}article select{width:100%}
+.detail{font-size:13px;color:var(--slate)}.tileHead{margin:15px 0 5px}.chart svg{width:100%;display:block}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;border-top:1px solid var(--line);padding-top:12px}
+.metric{font-size:12px;color:var(--slate)}.metric b{display:block;font-size:18px;color:var(--ink)}
+.outcome{font-size:14px;margin-top:12px;padding:10px 12px;background:#f0f5f5;border-radius:7px}
+.pos{color:var(--green)}.neg{color:var(--red)}.legend{display:flex;align-items:center;gap:14px;font-size:13px;color:var(--slate);flex-wrap:wrap}
+.legend span:before{content:'';background:var(--color);display:inline-block;width:15px;height:3px;vertical-align:middle;margin-right:5px}
+.note{margin-top:13px;font-size:14px}
+.scroll{overflow:auto;margin:14px 0}
+table{border-collapse:collapse;white-space:nowrap;width:100%;text-align:right;font-size:14px}
+th,td{padding:9px;border-bottom:1px solid var(--line)}thead th{color:var(--slate);font-weight:550;font-size:12px}
+td:first-child,th:first-child{text-align:left;position:sticky;left:0;background:#fff}tbody tr:hover td{background:#eff8f6}
+a{color:var(--green)}footer{margin:22px 0;font-size:14px}
+@media(max-width:885px){.grid{grid-template-columns:1fr} body{padding:19px 3%}section,article{padding:13px}.metric{font-size:11px}}
+</style>
+<header>
+<div><div class="kicker">MES &nbsp; / &nbsp; 7-tick range bars &nbsp; / &nbsp; Pacific time</div>
+<h1>Which pullback came first?</h1></div>
+<div class="legend"><span style="--color:#cc7a06">8 EMA</span><span style="--color:#142c40">24 EMA</span><span style="--color:#557bc9">Signal</span></div>
+</header>
+<p>Compare recorded choices with the first qualifying setup and later trades. Each chart stops at the decision bar until you reveal the replay.</p>
+<div class="tools"><div class="inline">
+<button id="prev" aria-label="Previous date">←</button>
+<select aria-label="Session" id="day"></select>
+<button id="next" aria-label="Next date">→</button>
+</div>
+<div class="inline"><select id="range" aria-label="Chart history"><option value="42">42 bars</option><option value="111">111 bars</option><option value="24">24 bars</option></select>
+<button id="reveal" aria-pressed="false">Reveal outcomes</button></div></div>
+<div class="grid">
+<article><select id="left" aria-label="Left entry"></select><div id="a"></div></article>
+<article><select id="right" aria-label="Right entry"></select><div id="b"></div></article>
+</div>
+<p id="context" class="note"></p>
+<p class="note">Swing age counts bars since the high or low of the last 14 completed bars before the signal. Clearance measures how far that swing extended beyond the previous 100-bar range in the trade direction, excluding the most recent 10 bars. EMA proximity is inferred for manual trades.</p>
+<section>
+<div class="lead"><h2>First trades and recovery</h2>
+<select id="group" aria-label="Session sample"><option value="all">All 58 sessions</option><option value="ordinary">56 excluding Nov 20 and Dec 9</option><option value="review">Nov 20 and Dec 9 only</option><option value="rebuilt">32 reconstructed sessions</option><option value="native">24 native sessions excluding the two</option><option value="later">16 later native sessions excluding the two</option></select></div>
+<div class="scroll"><table><thead><tr><th>Entry rule</th><th>First wins</th><th>Recovered</th><th>+7 days</th><th>By 8 AM</th><th>Idle</th><th>First ticks</th><th>Later ticks</th><th>Total</th><th>Worst day</th><th>Extra tick</th><th>Bar late</th></tr></thead><tbody id="scores"></tbody></table></div>
+<p>First wins are shown per traded day. Recovery means reaching +7 after a losing first trade. Idle days count toward the daily goal. Results are simulated net ticks for one contract. The last two columns show the total with one additional tick of cost or an entry delayed by one range bar.</p>
+<p class="note">Both averages qualify for the initial 8 or 24 setup. “Then 8” limits later pullbacks to the 8 EMA. Selective 8 uses a pace filter and at most one later trade. The two-bar model describes the geometry of the eight logged first choices. It can also fire before those choices.</p>
+</section>
+<section>
+<h2>How much did the runners add?</h2>
+<p class="note">On the same 49 first trades, the 8 or 24 entry with follow-ups restricted to the 8 EMA lost 56 ticks before any later trades. With no limit on attempts, the later trades added 116 ticks using the first profitable opposing body. Repeating the fixed +7 bracket lost 7 ticks on later trades. The two exit rules ended at +60 and −63 respectively.</p>
+<p class="note">The open-ended exits recovered 5 of 19 losing starts. November 20 and December 9 accounted for 22 of the 52 later attempts and cost 120 ticks together including the first trades. The same signals with a planned daily loss budget of 28 ticks recovered 2 starts and finished at +26 overall. <a href="runner_control.csv">Compare the four exit rules</a></p>
+</section>
+<section>
+<h2>What the manual entries show</h2>
+<p class="note">All eight first choices in the main log followed two opposing bars directly from the swing. Seven fell short of the original breakout requirement for the nearest EMA. The original rule matched none of these eight entries. A model fitted to their shape identified all eight as signals and took three as its first trade.</p>
+<p class="note">Across all 126 included entries, the original rule matched 20 by time and direction. A broader local swing rule matched 84 but also signaled 86 other times during the comparison windows. A missing log entry cannot establish that a setup was considered and rejected.</p>
+<p class="note">The replay enters at the following open and deducts three ticks per round trip. A net +7/−14 bracket corresponds to +10/−11 on the chart. A later trade has a −14 net initial stop and no fixed target. After a nine-tick advance the stop moves to two chart ticks above entry in the trade direction. A profitable opposing body after spread triggers an exit at the following open. The day ends after a closed trade brings the total to +7 or more, subject to the limits shown.</p>
+<p class="note">The 32 earlier sessions use reconstructed ask bars. The 26 later sessions use exported bars. All these data have been inspected. The comparison is exploratory, and revealed outcomes are simulated independently for each entry.</p>
+</section>
+<footer class="inline"><a href="summary.csv">Summary</a> · <a href="decisions.csv">First decisions</a> · <a href="manual.csv">Entry features</a> · <a href="focused_trades.csv">Trade ledger</a> · <a href="distances.csv">Stops</a> · <a href="../README.md">Methods</a></footer>
+<script>
+const [sessions,scores]=__DATA__;
+const by=id=>document.getElementById(id),days=Object.keys(sessions);
+const signed=n=>Number(n)>0?'+'+n:String(n).replace('-','−');
+const number=n=>'<b class="'+(n>0?'pos':n<0?'neg':'')+'">'+signed(n)+'</b>';
+const pick=p=>p.side>0?'Long':'Short';
+let revealed=false;
+for(const day of days){
+ const m=sessions[day].menus;
+ by('day').add(new Option(day+(m['Main log']?' · main log':m['Separate replay']?' · separate log':day==='2026-12-09'?' · review':''),day))
+}
+by('day').value='2026-11-20';
+function graph(p,isRunner){
+ let span=Number(by('range').value),dist=110-span+1;
+ let primary=p.results[isRunner?2:0],last=110+primary[1];
+ let end=revealed?Math.max(last+2,125):111;
+ let data=p.bars.slice(dist,end),w=540,h=270,plot=w-56,s=plot/data.length;
+ let high=Math.ceil(Math.max(...data.map(v=>Math.max(v[2],v[5],v[6])))/4)*4+4;
+ let low=Math.floor(Math.min(...data.map(v=>Math.min(v[3],v[5],v[6])))/4)*4-4;
+ const x=i=>(i+.5)*s,y=t=>9+(high-t)/(high-low)*(h-40);
+ let sign=x(span-1),svg='<svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="'+pick(p)+' at '+p.time+'">';
+ function line(a,b,c,d,color,wt=1,dash=''){
+   svg+='<line x1="'+a+'" x2="'+c+'" y1="'+b+'" y2="'+d+'" stroke="'+color+'" stroke-width="'+wt+'" stroke-dasharray="'+dash+'"/>'
+ }
+ let step=Math.ceil((high-low)/24)*4;
+ for(let tick=Math.ceil(low/step)*step;tick<=high;tick+=step){
+   line(0,y(tick),plot,y(tick),'#dce6e7');
+   svg+='<text x="'+(plot+7)+'" y="'+(y(tick)+4)+'" fill="#526771" font-size="12">'+(tick/4).toFixed(2)+'</text>'
+ }
+ if(revealed)svg+='<rect x="'+(sign+s/2)+'" y="0" width="'+(plot-sign-s/2)+'" height="246" fill="#e8f3ff" opacity=".6"/>';
+ line(sign,2,sign,h-27,'#557bc9',1.7,'3 3');
+ for(let i=0;i<data.length;i++){
+   let [time,o,hi,lo,c]=data[i],color=c===hi?'#008276':'#c34b48';
+   svg+='<g><title>'+time+'   O '+o/4+'   H '+hi/4+'   L '+lo/4+'   C '+c/4+'</title>';
+   line(x(i),y(hi),x(i),y(lo),color,1.3);
+   let bw=Math.min(s*.72,12);
+   svg+='<rect x="'+(x(i)-bw/2)+'" width="'+bw+'" y="'+Math.min(y(o),y(c))+'" height="'+Math.max(1.8,Math.abs(y(o)-y(c)))+'" fill="'+color+'"/></g>';
+ }
+ for(let key of [5,6])svg+='<polyline points="'+data.map((r,i)=>x(i)+','+y(r[key])).join(' ')+'" fill="none" stroke="'+(key===5?'#cc7a06':'#142c40')+'" stroke-width="2" stroke-linejoin="round" pointer-events="none"/>';
+ svg+='<circle cx="'+sign+'" cy="'+y(p.bars[110][4])+'" r="4" fill="#557bc9" stroke="white"/>';
+ if(revealed){
+    let out=y(primary[2]*4),xx=x(last-dist);
+    line(sign,out,xx,out,'#23445b',1,'2 2');
+    svg+='<circle cx="'+xx+'" cy="'+out+'" r="4" stroke="white" fill="'+(primary[0]>0?'#096c59':'#ae3c38')+'"><title>Exit '+primary[2]+'</title></circle>';
+ }
+ for(let i of [0,Math.floor(data.length/2),data.length-1])svg+='<text x="'+(i===0?1:i===data.length-1?plot:x(i))+'" y="262" text-anchor="'+(i===0?'start':i===data.length-1?'end':'middle')+'" font-size="12" fill="#526771">'+data[i][0]+'</text>';
+ return svg+'</svg>'
+}
+function draw(id,out){
+ const [label,key,n]=JSON.parse(by(id).value),p=sessions[by('day').value].points[key];
+ const runner=label!=='Main log' && label!=='Separate replay' && n>1;
+ let html='<div class="tileHead"><h3>'+pick(p)+' · '+p.time.slice(11)+'</h3><span class="detail">Nearest EMA '+p.nearest+' · Bar '+p.bar+'</span></div><div class="chart">'+graph(p,runner)+'</div>';
+ html+='<div class="metrics">'+[['Opposing',p.opposing],['Swing age',p.bars_since_peak],['EMA gap',p.sep.toFixed(1)],['Clearance',signed(p.prior_break)]].map(([k,v])=>'<div class="metric">'+k+'<b>'+v+'</b></div>').join('')+'</div>';
+ html+='<div class="outcome">'+(revealed?'14 stop '+number(p.results[0][0])+' &nbsp; 7 stop '+number(p.results[1][0])+' &nbsp; Runner '+number(p.results[2][0])+'<br><span class="detail">Exit dot shows the '+(runner?'runner':'14-stop bracket')+' at '+p.results[runner?2:0][2].toFixed(2)+'</span>':'Original rule '+(p.lab?'✓':'×')+' &nbsp; &nbsp; Two-bar model '+(p.two?'✓':'×'))+'</div>';
+ by(out).innerHTML=html
+}
+function redraw(show=false){
+ revealed=show;by('reveal').textContent=show?'Hide outcomes':'Reveal outcomes';by('reveal').setAttribute('aria-pressed',String(show));
+ draw('left','a');draw('right','b')
+}
+function setup(){
+ let day=by('day').value,view=sessions[day],m=view.menus;
+ let labels=Object.keys(m);
+ for(const id of ['left','right']){
+  const select=by(id);select.replaceChildren();
+  for(let label of labels){
+   let group=document.createElement('optgroup');group.label=label;
+   for(let [key,n] of m[label]){
+     let p=view.points[key];
+     let option=new Option(label+' · #'+n+' · '+p.time.slice(11,19)+' '+pick(p),JSON.stringify([label,key,n]));
+     group.append(option)
+   }
+   select.append(group)
+  }
+  let pref=id==='left'?['Main log','Separate replay','Two-bar model','Selective 8']:['Original 8 / 24','8 / 24 then 8','Selective 8','Two-bar model'];
+  let chosen=pref.find(k=>m[k])||labels[0]; select.value=JSON.stringify([chosen,...m[chosen][0]])
+ }
+ by('context').textContent=day==='2026-11-20'?'The first discretionary long comes from a separate replay log. Compare its swing and clearance with the first mechanical long.':day==='2026-12-09'?'No discretionary morning entry was found for December 9. Both charts show mechanical signals.':m['Main log']?'Choose “Two-bar model” on the right to see whether the pattern qualified earlier in the morning. You can also compare any later entry in the log.':m['Separate replay']?'These manual choices come from a separate replay and are excluded from the eight-day comparison.':'Only mechanical setups are available on this date. The same signal may qualify under several rules.';
+ if(Object.keys(view.points).length===1)by('context').textContent='There is only one distinct entry on this date. Both panels show the same decision.';
+ redraw()
+}
+function summary(){
+ by('scores').innerHTML=scores.filter(r=>r.group===by('group').value).map(r=>'<tr>'+[r.label,r.win+' / '+r.active,r.recovered+' / '+r.first_loss,r.goal+' / '+r.days,r.early,r.days-r.active,...[r.first,r.runner_net,r.net,r.worst,r.extra,r.delay].map(number)].map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')
+}
+by('prev').onclick=()=>{by('day').selectedIndex=(by('day').selectedIndex+days.length-1)%days.length;setup()};
+by('next').onclick=()=>{by('day').selectedIndex=(by('day').selectedIndex+1)%days.length;setup()};
+by('reveal').onclick=()=>redraw(!revealed);by('group').onchange=summary;by('day').onchange=setup;
+by('left').onchange=by('right').onchange=()=>redraw();by('range').onchange=()=>redraw(revealed);
+setup();summary()
+</script>
+</html>

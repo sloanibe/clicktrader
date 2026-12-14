@@ -18,6 +18,7 @@ namespace PowerLanguage.Indicator
     // the entire loaded chart with sequential ID boxes (1, 2, 3, ...):
     //   Gold = UNGRADED   Green = GOOD   Red = BAD   Cyan = MISSED
     //
+    // V4 keeps V3 two-bar grades and adds R1 and R3 displacement research.
     // Grade either in chat by referencing box IDs (then Alt+R + Click to sync),
     // or directly on the chart:
     //   Hold Alt+A + Left-Click near candidate -> mark GOOD (Green)
@@ -26,7 +27,7 @@ namespace PowerLanguage.Indicator
     //   Hold Alt+U + Left-Click near mark      -> undo grade / remove MISSED
     //   Hold Alt+R + Left-Click anywhere       -> reload grades/boxes edited in CSV/chat
     //
-    // Saves automatically to C:\rangebar_diagnostics\ema8_feedback\Ema8Feedback_<Contract>.csv
+    // Saves automatically to C:\rangebar_diagnostics\ema8_feedback\Ema8FeedbackV4_<Contract>.csv
     // and reloads your prior grades & IDs automatically whenever the chart recalculates.
     // Purely visual/exploratory — does not submit orders.
     [SameAsSymbol(true)]
@@ -46,7 +47,14 @@ namespace PowerLanguage.Indicator
         // --- Inputs ---
         [Input] public bool ShowDisplay { get; set; }
         [Input] public bool ShowHud { get; set; }
+        [Input] public bool ShowQuality { get; set; }
+        [Input] public bool ShowMarginal { get; set; }
+        [Input] public bool ShowResearch { get; set; }
+        [Input] public bool ShowOverlaps { get; set; }
+        [Input] public bool ShowV2Ratings { get; set; }
         [Input] public bool ShowUngraded { get; set; }
+        [Input] public int ReplayTargetTicks { get; set; }
+        [Input] public int DelayProbeMs { get; set; }
         [Input] public int StartTime { get; set; }
         [Input] public int EndTime { get; set; }
         [Input] public double Min8SlopeDegrees { get; set; }
@@ -64,10 +72,13 @@ namespace PowerLanguage.Indicator
         private double m_TickSize;
         private string m_ContractName;
         private string m_CsvPath;
+        private Ema8Simulator m_Simulator;
         private int m_LastClosedBar;
         private int m_FirstCompletedBar;
         private int m_LastCompletedBar;
         private bool m_InitialExportDone;
+        private DateTime m_FeedbackStamp;
+        private readonly HashSet<string> m_Unmatched = new HashSet<string>();
         private int m_NextId;
         private string m_LastActionText;
 
@@ -83,6 +94,13 @@ namespace PowerLanguage.Indicator
             ShowDisplay = true;
             ShowHud = true;
             ShowUngraded = true;
+            ShowQuality = true;
+            ShowMarginal = true;
+            ShowResearch = true;
+            ShowOverlaps = false;
+            ShowV2Ratings = false;
+            ReplayTargetTicks = 7;
+            DelayProbeMs = 500;
             StartTime = 630;
             EndTime = 1100;
             Min8SlopeDegrees = 25.0;
@@ -126,6 +144,7 @@ namespace PowerLanguage.Indicator
             m_ContractName = String.IsNullOrWhiteSpace(Bars.Info.Name) ? "UNKNOWN" : Bars.Info.Name.Trim();
             m_CsvPath = BuildCsvPath();
 
+            m_Simulator = new Ema8Simulator(DelayProbeMs, ReplayTargetTicks);
             m_RollingHistory.Clear();
             m_CompletedBars.Clear();
             m_EntriesByBar.Clear();
@@ -163,13 +182,17 @@ namespace PowerLanguage.Indicator
             string fp = MakeFingerprint(snap.Time, snap.Open, snap.High, snap.Low, snap.Close);
             PersistedGrade saved;
             bool hasSaved = m_SavedGrades.TryGetValue(fp, out saved);
+            if (hasSaved) m_Unmatched.Remove(fp);
 
             Ema8CandidateConfig cfg = BuildConfig();
             Ema8CandidateEval eval = RangeBarEma8LabelerEngine.Evaluate(m_RollingHistory, histIdx, m_TickSize, cfg);
 
-            if (eval.IsCandidate)
+            bool resolved = m_Simulator.Advance(snap, m_TickSize, EndTime);
+            bool research = eval.Displacement.Research != null;
+            if (eval.IsCandidate || research)
             {
-                Ema8LabelEntry entry = BuildEntryFromSnap(snap, eval.Direction, eval, Ema8EntrySource.AutoCandidate);
+                Ema8EntrySource source = research ? Ema8EntrySource.Research : Ema8EntrySource.AutoCandidate;
+                Ema8LabelEntry entry = BuildEntryFromSnap(snap, eval.Direction, eval, hasSaved ? saved.Source : source);
                 if (hasSaved)
                 {
                     entry.Id = saved.Id;
@@ -179,15 +202,14 @@ namespace PowerLanguage.Indicator
                 }
                 if (entry.Id <= 0) entry.Id = AllocateNextId();
                 m_EntriesByBar[barIndex] = entry;
+                m_Simulator.Consider(entry);
             }
-            else if (hasSaved && (saved.Label != Ema8LabelState.Ungraded || saved.Source == Ema8EntrySource.UserMissed))
+            else if (hasSaved)
             {
                 // Preserve previously saved MISSED marks (or prior GOOD/BAD marks if inputs tightened)
                 int dir = saved.Direction != 0 ? saved.Direction : eval.DefaultDirection;
-                Ema8CandidateEval features = RangeBarEma8LabelerEngine.ComputeFeatures(m_RollingHistory, histIdx, dir, m_TickSize);
-                Ema8EntrySource src = saved.Source == Ema8EntrySource.UserMissed
-                    ? Ema8EntrySource.UserMissed
-                    : Ema8EntrySource.AutoCandidate;
+                Ema8CandidateEval features = RangeBarEma8LabelerEngine.ComputeFeatures(m_RollingHistory, histIdx, dir, m_TickSize, StartTime);
+                Ema8EntrySource src = saved.Source;
                 Ema8LabelEntry entry = BuildEntryFromSnap(snap, dir, features, src);
                 entry.Id = saved.Id > 0 ? saved.Id : AllocateNextId();
                 entry.Label = saved.Label;
@@ -199,12 +221,12 @@ namespace PowerLanguage.Indicator
             if (Bars.LastBarOnChart)
             {
                 EnsureAllIdsAssigned();
-                PublishDrawings();
-                if (!m_InitialExportDone)
+                if (!m_InitialExportDone || eval.IsCandidate || research || resolved)
                 {
                     m_InitialExportDone = true;
                     SaveFeedbackCsv(false);
                 }
+                PublishDrawings();
             }
         }
 
@@ -241,6 +263,14 @@ namespace PowerLanguage.Indicator
             }
 
             if (arg.data_number != ExecInfo.BaseDataNumber) return;
+
+            if (FeedbackChanged()) ReloadGradesFromCsvLive();
+            if (FeedbackChanged() || m_Unmatched.Count != 0)
+            {
+                m_LastActionText = "Cannot save grades. Load full chart history and Alt+R + Click.";
+                PublishDrawings();
+                return;
+            }
 
             Ema8BarSnap clickedBar;
             if (!TryFindClickedBar(arg.bar_number, arg.point.Time, arg.point.Price, out clickedBar))
@@ -323,7 +353,7 @@ namespace PowerLanguage.Indicator
             if (dir == 0) dir = 1;
 
             Ema8CandidateEval features = window.Count > 0
-                ? RangeBarEma8LabelerEngine.ComputeFeatures(window, window.Count - 1, dir, m_TickSize)
+                ? RangeBarEma8LabelerEngine.ComputeFeatures(window, window.Count - 1, dir, m_TickSize, StartTime)
                 : new Ema8CandidateEval();
 
             Ema8LabelEntry entry = BuildEntryFromSnap(bar, dir, features, Ema8EntrySource.UserMissed);
@@ -378,6 +408,7 @@ namespace PowerLanguage.Indicator
             {
                 int barIndex;
                 if (!fpToBar.TryGetValue(kv.Key, out barIndex)) continue;
+                m_Unmatched.Remove(kv.Key);
                 PersistedGrade pg = kv.Value;
 
                 Ema8LabelEntry existing;
@@ -392,13 +423,13 @@ namespace PowerLanguage.Indicator
                         updated++;
                     }
                 }
-                else if (pg.Label != Ema8LabelState.Ungraded || pg.Source == Ema8EntrySource.UserMissed)
+                else
                 {
                     Ema8BarSnap bar = m_CompletedBars[barIndex];
                     List<Ema8BarSnap> window = BuildWindowEndingAt(barIndex, 130);
                     int dir = pg.Direction != 0 ? pg.Direction : (bar.Ema8 >= bar.Ema24 ? 1 : -1);
                     Ema8CandidateEval features = window.Count > 0
-                        ? RangeBarEma8LabelerEngine.ComputeFeatures(window, window.Count - 1, dir, m_TickSize)
+                        ? RangeBarEma8LabelerEngine.ComputeFeatures(window, window.Count - 1, dir, m_TickSize, StartTime)
                         : new Ema8CandidateEval();
                     Ema8LabelEntry entry = BuildEntryFromSnap(bar, dir, features, pg.Source);
                     entry.Id = pg.Id > 0 ? pg.Id : AllocateNextId();
@@ -429,17 +460,25 @@ namespace PowerLanguage.Indicator
             return list;
         }
 
+        private bool IsVisible(Ema8LabelEntry e)
+        {
+            if (!ShowUngraded && e.Label == Ema8LabelState.Ungraded) return false;
+            if (!ShowOverlaps && e.Replay.BlockedBy.HasValue) return false;
+            if (e.Displacement.Research != null || e.Source == Ema8EntrySource.Research) return ShowResearch;
+            return ShowMarginal || (ShowV2Ratings ? e.Quality.Rating : e.Review.Rating) != "Marginal";
+        }
+
         private Ema8LabelEntry FindNearestEntry(int barIndex, int tolerance)
         {
             Ema8LabelEntry exact;
-            if (m_EntriesByBar.TryGetValue(barIndex, out exact)) return exact;
+            if (m_EntriesByBar.TryGetValue(barIndex, out exact) && IsVisible(exact)) return exact;
 
             for (int dist = 1; dist <= tolerance; dist++)
             {
                 Ema8LabelEntry left;
-                if (m_EntriesByBar.TryGetValue(barIndex - dist, out left)) return left;
+                if (m_EntriesByBar.TryGetValue(barIndex - dist, out left) && IsVisible(left)) return left;
                 Ema8LabelEntry right;
-                if (m_EntriesByBar.TryGetValue(barIndex + dist, out right)) return right;
+                if (m_EntriesByBar.TryGetValue(barIndex + dist, out right) && IsVisible(right)) return right;
             }
             return null;
         }
@@ -556,6 +595,9 @@ namespace PowerLanguage.Indicator
             e.Box50Ticks = ev.Box50Ticks;
             e.Box100Ticks = ev.Box100Ticks;
             e.Run24Bars = ev.Run24Bars;
+            e.Displacement = ev.Displacement;
+            e.Quality = ev.Quality;
+            if (ev.Review != null) e.Review = ev.Review;
             e.BarDurationSec = s.DurationSec;
             e.UpdatedAt = DateTime.MinValue;
             return e;
@@ -572,7 +614,7 @@ namespace PowerLanguage.Indicator
                 if (Char.IsLetterOrDigit(ch) || ch == '_' || ch == '-') safe.Append(ch);
             }
             string tag = safe.Length > 0 ? safe.ToString() : "UNKNOWN";
-            return Path.GetFullPath(Path.Combine(FeedbackDirectory, "Ema8Feedback_" + tag + ".csv"));
+            return Path.GetFullPath(Path.Combine(FeedbackDirectory, "Ema8FeedbackV4_" + tag + ".csv"));
         }
 
         private static string MakeFingerprint(DateTime time, double o, double h, double l, double c)
@@ -581,9 +623,23 @@ namespace PowerLanguage.Indicator
                 "{0:yyyy-MM-dd HH:mm:ss.fff}|{1:F4}|{2:F4}|{3:F4}|{4:F4}", time, o, h, l, c);
         }
 
+        private bool FeedbackChanged()
+        {
+            return !String.IsNullOrEmpty(m_CsvPath) &&
+                File.GetLastWriteTimeUtc(m_CsvPath) != m_FeedbackStamp;
+        }
+
         private void LoadExistingGrades()
         {
-            if (String.IsNullOrEmpty(m_CsvPath) || !File.Exists(m_CsvPath)) return;
+            m_Unmatched.Clear();
+            m_FeedbackStamp = DateTime.MinValue;
+            if (String.IsNullOrEmpty(m_CsvPath)) return;
+            DateTime stamp = File.GetLastWriteTimeUtc(m_CsvPath);
+            if (!File.Exists(m_CsvPath))
+            {
+                m_FeedbackStamp = stamp;
+                return;
+            }
             try
             {
                 using (FileStream fs = new FileStream(m_CsvPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
@@ -615,7 +671,7 @@ namespace PowerLanguage.Indicator
                     while ((line = sr.ReadLine()) != null)
                     {
                         if (line.Length == 0) continue;
-                        string[] p = line.Split(',');
+                        string[] p = Ema8Csv.ParseRow(line);
                         if (p.Length <= Math.Max(iC, Math.Max(iLbl, iSrc))) continue;
 
                         Ema8LabelState lbl = ParseLabel(p[iLbl]);
@@ -626,7 +682,8 @@ namespace PowerLanguage.Indicator
 
                         Ema8EntrySource src = p[iSrc].Trim().Equals("UserMissed", StringComparison.OrdinalIgnoreCase)
                             ? Ema8EntrySource.UserMissed
-                            : Ema8EntrySource.AutoCandidate;
+                            : p[iSrc].Trim().Equals("Research", StringComparison.OrdinalIgnoreCase)
+                                ? Ema8EntrySource.Research : Ema8EntrySource.AutoCandidate;
 
                         if (lbl == Ema8LabelState.Ungraded && parsedId <= 0 && src != Ema8EntrySource.UserMissed) continue;
 
@@ -651,6 +708,8 @@ namespace PowerLanguage.Indicator
                         m_SavedGrades[MakeFingerprint(t, o, h, l, c)] = pg;
                         if (lbl != Ema8LabelState.Ungraded) loadedGraded++;
                     }
+                    m_Unmatched.UnionWith(m_SavedGrades.Keys);
+                    m_FeedbackStamp = stamp;
                     if (maxId >= m_NextId) m_NextId = maxId + 1;
                     if (loadedGraded > 0)
                     {
@@ -671,6 +730,12 @@ namespace PowerLanguage.Indicator
             string tmp = null;
             try
             {
+                if (m_Unmatched.Count != 0)
+                {
+                    m_LastActionText = "Save paused: load full chart history to preserve " + m_Unmatched.Count + " missing markers.";
+                    Output.WriteLine(m_LastActionText);
+                    return;
+                }
                 EnsureAllIdsAssigned();
                 Directory.CreateDirectory(Path.GetDirectoryName(m_CsvPath));
                 List<Ema8LabelEntry> sorted = new List<Ema8LabelEntry>(m_EntriesByBar.Values);
@@ -682,7 +747,8 @@ namespace PowerLanguage.Indicator
                 StringBuilder sb = new StringBuilder();
                 sb.AppendLine("Id,Contract,BarIndex,Time,Direction,Label,Source,Open,High,Low,Close,RangeTicks," +
                     "EMA8,EMA24,Slope8,Slope24,SepTicks,MaxSep6Ticks,Gap8Ticks,Pen8Ticks,OppBars," +
-                    "Box30Ticks,Box50Ticks,Box100Ticks,Run24Bars,BarDurationSec,UpdatedAt,Notes");
+                    "Box30Ticks,Box50Ticks,Box100Ticks,Run24Bars,BarDurationSec,UpdatedAt,Notes," + Ema8Quality.Header + "," +
+                    Ema8Review.Header + "," + Ema8Displacement.Header + "," + Ema8Replay.Header);
 
                 int cGood = 0, cBad = 0, cMissed = 0, cUngraded = 0;
                 for (int i = 0; i < sorted.Count; i++)
@@ -696,7 +762,7 @@ namespace PowerLanguage.Indicator
                     string upd = e.UpdatedAt == DateTime.MinValue
                         ? ""
                         : e.UpdatedAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
-                    string safeNotes = SanitizeNotes(e.Notes);
+                    string safeNotes = Ema8Csv.QuoteNote(e.Notes);
 
                     sb.AppendFormat(CultureInfo.InvariantCulture,
                         "{0},{1},{2},{3:yyyy-MM-dd HH:mm:ss.fff},{4},{5},{6},{7:F4},{8:F4},{9:F4},{10:F4},{11:F2}," +
@@ -705,18 +771,29 @@ namespace PowerLanguage.Indicator
                         e.Id, m_ContractName, e.BarIndex, e.Time,
                         e.Direction > 0 ? "Long" : "Short",
                         FormatLabel(e.Label),
-                        e.Source == Ema8EntrySource.UserMissed ? "UserMissed" : "AutoCandidate",
+                        e.Source.ToString(),
                         e.Open, e.High, e.Low, e.Close, e.RangeTicks,
                         e.Ema8, e.Ema24, e.Slope8, e.Slope24, e.SepTicks, e.MaxSep6Ticks,
                         e.Gap8Ticks, e.Pen8Ticks, e.OppBars,
                         e.Box30Ticks, e.Box50Ticks, e.Box100Ticks, e.Run24Bars, e.BarDurationSec, upd, safeNotes);
+                    e.Quality.AppendCsv(sb);
+                    e.Review.AppendCsv(sb);
+                    e.Displacement.AppendCsv(sb, e.Review);
+                    e.Replay.AppendCsv(sb);
                     sb.AppendLine();
                 }
 
+                if (FeedbackChanged())
+                {
+                    m_LastActionText = "Feedback changed or unreadable. Alt+R + Click to sync before saving.";
+                    Output.WriteLine(m_LastActionText);
+                    return;
+                }
                 tmp = m_CsvPath + ".tmp";
                 File.WriteAllText(tmp, sb.ToString());
                 if (File.Exists(m_CsvPath)) File.Replace(tmp, m_CsvPath, null);
                 else File.Move(tmp, m_CsvPath);
+                m_FeedbackStamp = File.GetLastWriteTimeUtc(m_CsvPath);
 
                 if (logToOutput)
                 {
@@ -734,12 +811,6 @@ namespace PowerLanguage.Indicator
                     catch { }
                 }
             }
-        }
-
-        private static string SanitizeNotes(string text)
-        {
-            if (String.IsNullOrEmpty(text)) return "";
-            return text.Replace(",", ";").Replace("\r", " ").Replace("\n", " ").Trim();
         }
 
         private static string FormatLabel(Ema8LabelState s)
@@ -792,10 +863,15 @@ namespace PowerLanguage.Indicator
                 else if (e.Label == Ema8LabelState.Missed) cMissed++;
                 else cLeft++;
 
-                if (!ShowUngraded && e.Label == Ema8LabelState.Ungraded) continue;
+                if (!IsVisible(e)) continue;
 
                 DrawMark dm = new DrawMark();
                 dm.Id = e.Id;
+                string rating = ShowV2Ratings ? e.Quality.Rating : e.Review.Rating;
+                if (e.Displacement.Research != null) rating = e.Displacement.Research;
+                if (rating == "Marginal") rating = "M";
+                dm.Rating = ShowQuality ? rating : null;
+                if (e.Replay.BlockedBy.HasValue) dm.Rating += "*";
                 dm.BarIndex = e.BarIndex;
                 dm.Direction = e.Direction;
                 dm.Label = e.Label;
@@ -806,15 +882,18 @@ namespace PowerLanguage.Indicator
             }
 
             string hudLine1 = String.Format(
-                "EMA8 LABELER  |  GOOD: {0}   BAD: {1}   MISSED: {2}   LEFT: {3}   |   Chat IDs + Alt+R=Sync   (or Alt+A/S/D/U+Click)",
+                "EMA8 V4  |  GOOD: {0}   BAD: {1}   MISSED: {2}   LEFT: {3}   |   Chat IDs + Alt+R=Sync   (or Alt+A/S/D/U+Click)",
                 cGood, cBad, cMissed, cLeft);
+            if (ShowQuality) hudLine1 += ShowV2Ratings ? "  |  V2 grades" : "  |  A+ / A / B / M";
+            if (ShowQuality && ShowResearch) hudLine1 += " / R1, R3 = Research";
+            if (ShowOverlaps) hudLine1 += "  * overlap";
             m_Drawer.Publish(marks.ToArray(), ShowHud, hudLine1, m_LastActionText ?? "");
             if (m_Registered) ChartCustomDraw.ReDraw();
         }
 
         protected override void Destroy()
         {
-            if (m_InitialExportDone) SaveFeedbackCsv(false);
+            // Never overwrite newer external grades with a stale chart on shutdown.
             if (m_Drawer != null) m_Drawer.Publish(new DrawMark[0], false, "", "");
             if (m_Registered)
             {
@@ -841,6 +920,7 @@ namespace PowerLanguage.Indicator
             public int Direction;
             public Ema8LabelState Label;
             public double AnchorPrice;
+            public string Rating;
         }
 
         private sealed class LabelDrawer : IChartCustomDrawer
@@ -930,6 +1010,9 @@ namespace PowerLanguage.Indicator
                             }
 
                             string tag = m.Id > 0 ? m.Id.ToString(CultureInfo.InvariantCulture) : "?";
+
+                            if (!String.IsNullOrEmpty(m.Rating))
+                                tag += " " + m.Rating;
 
                             DrawVerticalArrow(g, x, y, m.Direction > 0, fillCol, borderCol);
 
@@ -1026,7 +1109,8 @@ namespace PowerLanguage.Indicator
     internal enum Ema8EntrySource
     {
         AutoCandidate = 0,
-        UserMissed = 1
+        UserMissed = 1,
+        Research = 2
     }
 
     internal sealed class Ema8BarSnap
@@ -1059,6 +1143,10 @@ namespace PowerLanguage.Indicator
 
     internal struct Ema8CandidateEval
     {
+        public Ema8Displacement Displacement;
+        public Ema8Quality Quality;
+        public Ema8Review Review;
+        public bool IsResearch;
         public bool IsCandidate;
         public int Direction;
         public int DefaultDirection;
@@ -1099,8 +1187,370 @@ namespace PowerLanguage.Indicator
         public double Box50Ticks;
         public double Box100Ticks;
         public int Run24Bars;
+        public Ema8Displacement Displacement;
+        public Ema8Quality Quality;
+        public Ema8Review Review = new Ema8Review();
+        public Ema8Replay Replay = new Ema8Replay();
         public double BarDurationSec;
         public DateTime UpdatedAt;
+    }
+
+    // Chat-edited CSV notes may contain commas and escaped double quotes.
+    internal static class Ema8Csv
+    {
+        public static string[] ParseRow(string line)
+        {
+            if (line.IndexOf('"') < 0) return line.Split(',');
+            List<string> fields = new List<string>();
+            StringBuilder field = new StringBuilder();
+            bool quoted = false;
+            for (int i = 0; i < line.Length; i++)
+            {
+                char c = line[i];
+                if (c == '"' && (quoted || field.Length == 0))
+                {
+                    if (quoted && i + 1 < line.Length && line[i + 1] == '"')
+                    {
+                        field.Append('"');
+                        i++;
+                    }
+                    else quoted = !quoted;
+                }
+                else if (!quoted && c == ',')
+                {
+                    fields.Add(field.ToString());
+                    field.Length = 0;
+                }
+                else field.Append(c);
+            }
+            fields.Add(field.ToString());
+            return fields.ToArray();
+        }
+
+        public static string QuoteNote(string note)
+        {
+            if (String.IsNullOrEmpty(note)) return "";
+            string text = note.Replace("\r", " ").Replace("\n", " ").Trim();
+            if (text.IndexOf(',') < 0 && text.IndexOf('"') < 0) return text;
+            return "\"" + text.Replace("\"", "\"\"") + "\"";
+        }
+    }
+
+    internal struct Ema8Displacement
+    {
+        public const string Header = "QualityV4,ReasonV4,CloseDisplacementTicks,WickDisplacementTicks,FullDisplacementTicks,SwingDisplacementTicks,StartGapTicks,GapReachedPct";
+        public string Research;
+        public double? Close, Wick, Full, Swing, Gap, Percent;
+
+        public void AppendCsv(StringBuilder sb, Ema8Review v3)
+        {
+            string reason = Research == "R1" ? "Gap125" : Research == "R3" ? "Depth10" : v3.Reason;
+            sb.AppendFormat(CultureInfo.InvariantCulture, ",{0},{1},{2:F2},{3:F2},{4:F2},{5:F2},{6:F4},{7:F2}",
+                Research ?? v3.Rating, reason, Close, Wick, Full, Swing, Gap, Percent);
+        }
+
+        public static Ema8Displacement Measure(IList<Ema8BarSnap> bars, int i, int d, double tick, int count)
+        {
+            Ema8Displacement result = new Ema8Displacement();
+            int start = i - count - 1;
+            if (start < 0 || count < 1) return result;
+            double anchor = d * bars[start].Close;
+            double close = Double.NegativeInfinity, wick = Double.NegativeInfinity;
+            double priorHigh = Double.NegativeInfinity, swing = Double.NegativeInfinity;
+            // Orient both sides as longs. Include the confirmation wick only in full and swing.
+            for (int j = start + 1; j <= i; j++)
+            {
+                Ema8BarSnap b = bars[j];
+                double low = d > 0 ? b.Low : -b.High;
+                swing = Math.Max(swing, priorHigh - low);
+                if (j == i) result.Full = Math.Max(wick, anchor - low) / tick;
+                else
+                {
+                    close = Math.Max(close, anchor - d * b.Close);
+                    wick = Math.Max(wick, anchor - low);
+                    priorHigh = Math.Max(priorHigh, d > 0 ? b.High : -b.Low);
+                }
+            }
+            result.Close = close / tick;
+            result.Wick = wick / tick;
+            result.Swing = swing / tick;
+            result.Gap = (anchor - d * bars[start].Ema8) / tick;
+            if (result.Gap > 0) result.Percent = result.Full / result.Gap * 100;
+            return result;
+        }
+
+        public string Classify(Ema8BarSnap cur, Ema8CandidateEval ev)
+        {
+            if (ev.OppBars != 1 && ev.OppBars != 3) return null;
+            if (ev.Review.Reason == "PreOpenImpulse" || ev.Review.Reason == "History" ||
+                ev.Direction * cur.Slope8 < 40 || ev.Direction * cur.Slope24 < 45 ||
+                cur.SepTicks < 8 || ev.Quality.Min8Step <= 0 || ev.Quality.Min24Step <= 0 ||
+                ev.Box30Ticks < 10 || ev.Run24Bars < 5) return null;
+            if (ev.OppBars == 1 && Percent >= 125) return "R1";
+            if (ev.OppBars == 3 && Full >= 10) return "R3";
+            return null;
+        }
+    }
+
+    internal struct Ema8Quality
+    {
+        public const string Header = "QualityV2,Min8StepTicks,Min24StepTicks,CompressionTicks,ImpulseTicks,SwingAgeBars,ApproachSteps";
+        public string Rating;
+        public double Min8Step, Min24Step, Compression, Impulse;
+        public int SwingAge, ApproachSteps;
+
+        public void AppendCsv(StringBuilder sb)
+        {
+            if (Rating == null) { sb.Append(",,,,,,,"); return; }
+            sb.AppendFormat(CultureInfo.InvariantCulture, ",{0},{1:F3},{2:F3},{3:F3},{4:F2},{5},{6}",
+                Rating, Min8Step, Min24Step, Compression, Impulse, SwingAge, ApproachSteps);
+        }
+
+        // Use only bars known at the flip. Signed steps are positive in the trend direction.
+        public static Ema8Quality Measure(IList<Ema8BarSnap> bars, int i, int dir, double tick,
+            int swing, Ema8CandidateEval ev)
+        {
+            Ema8Quality q = new Ema8Quality();
+            int start = i - ev.OppBars - 1; // last bar before the pullback
+            if (start < 3 || tick <= 0 || dir == 0) return q;
+            Ema8BarSnap cur = bars[i];
+            q.SwingAge = i - swing;
+            q.Impulse = dir * (bars[start].Close - bars[start - 3].Close) / tick;
+            q.Min8Step = q.Min24Step = Double.PositiveInfinity;
+            double peakSep = bars[start].SepTicks;
+            for (int k = start + 1; k <= i; k++)
+            {
+                Ema8BarSnap prev = bars[k - 1], b = bars[k];
+                q.Min8Step = Math.Min(q.Min8Step, dir * (b.Ema8 - prev.Ema8) / tick);
+                q.Min24Step = Math.Min(q.Min24Step, dir * (b.Ema24 - prev.Ema24) / tick);
+                peakSep = Math.Max(peakSep, b.SepTicks);
+                q.Compression = Math.Max(q.Compression, peakSep - b.SepTicks);
+                if (k < i && dir * (b.Close - prev.Close) < 0 &&
+                    Math.Abs(b.Close - b.Ema8) < Math.Abs(prev.Close - prev.Ema8))
+                    q.ApproachSteps++;
+            }
+
+            // Provisional tiers for review. A+ needs clear space across all three boxes.
+            double fast = dir * cur.Slope8, slow = dir * cur.Slope24;
+            double clearance = Math.Min(ev.Box30Ticks, Math.Min(ev.Box50Ticks, ev.Box100Ticks));
+            bool two = ev.OppBars == 2;
+            if (two && fast >= 40 && slow >= 45 && cur.SepTicks >= 10 &&
+                q.Min8Step > 0 && q.Min24Step > 0 && clearance >= 10)
+                q.Rating = "A+";
+            else if (two && fast >= 30 && slow >= 40 && cur.SepTicks >= 8 &&
+                q.Min8Step >= -0.5 && q.Min24Step >= -0.5 && ev.Box50Ticks >= 0)
+                q.Rating = "B";
+            else
+                q.Rating = "Marginal";
+            return q;
+        }
+    }
+
+    // Entry-time measurements only. No grades, future bars or simulation results.
+    internal sealed class Ema8Review
+    {
+        public const string Header = "QualityV3,ReasonV3,PriorSwing,WickClearTicks,CloseClearTicks,Touches8_20,Touches24_20,ImpulseSec,ImpulseTicksPerSec,SetupSec,SecondsFromOpen";
+        public string Rating = "Marginal", Reason = "History";
+        public double? Prior, Wick, Body, Speed;
+        public double ImpulseSec, SetupSec, SinceOpen;
+        public int Touch8, Touch24;
+
+        public void AppendCsv(StringBuilder sb)
+        {
+            sb.AppendFormat(CultureInfo.InvariantCulture,
+                ",{0},{1},{2:F4},{3:F2},{4:F2},{5},{6},{7:F3},{8:F3},{9:F3},{10:F3}",
+                Rating, Reason, Prior, Wick, Body, Touch8, Touch24, ImpulseSec, Speed, SetupSec, SinceOpen);
+        }
+
+        private static double Extreme(Ema8BarSnap bar, int d)
+        {
+            return d > 0 ? bar.High : -bar.Low;
+        }
+
+        // Find the last confirmed two-sided pivot before the current drive.
+        // Compare both the best wick and best close, through the confirmation bar.
+        private void MeasureSwing(IList<Ema8BarSnap> bars, int i, int start, int d, double tick)
+        {
+            for (int k = start - 2; k >= Math.Max(2, start - 30); k--)
+            {
+                double peak = Extreme(bars[k], d);
+                if (peak < Extreme(bars[k-2], d) || peak < Extreme(bars[k-1], d) ||
+                    peak <= Extreme(bars[k+1], d) || peak <= Extreme(bars[k+2], d)) continue;
+                Prior = d * peak;
+                double best = Double.NegativeInfinity, close = Double.NegativeInfinity;
+                for (int j = k + 1; j <= i; j++)
+                {
+                    best = Math.Max(best, Extreme(bars[j], d));
+                    close = Math.Max(close, d * bars[j].Close);
+                }
+                Wick = (best - peak) / tick;
+                Body = (close - peak) / tick;
+                break;
+            }
+        }
+
+        public static Ema8Review Measure(IList<Ema8BarSnap> bars, int i, int d, double tick,
+            Ema8CandidateEval ev, int opening)
+        {
+            Ema8Review r = new Ema8Review();
+            int start = i - ev.OppBars - 1;
+            if (i < 20 || start < 3 || tick <= 0 || d == 0) return r;
+            Ema8BarSnap cur = bars[i];
+            Ema8Quality q = ev.Quality;
+            DateTime open = cur.Time.Date.AddHours(opening / 100).AddMinutes(opening % 100);
+            r.SinceOpen = (cur.Time - open).TotalSeconds;
+            r.SetupSec = (cur.Time - bars[start].Time).TotalSeconds;
+            r.ImpulseSec = (bars[start].Time - bars[start-3].Time).TotalSeconds;
+            if (r.ImpulseSec > 0) r.Speed = q.Impulse / r.ImpulseSec;
+            for (int k = i-20; k < i; k++)
+            {
+                Ema8BarSnap b = bars[k];
+                if (b.Low <= b.Ema8 && b.High >= b.Ema8) r.Touch8++;
+                if (b.Low <= b.Ema24 && b.High >= b.Ema24) r.Touch24++;
+            }
+            r.MeasureSwing(bars, i, start, d, tick);
+            double fast = d * cur.Slope8, slow = d * cur.Slope24;
+            bool flat = q.Min8Step < 0.20;
+            bool crowded = r.Touch24 >= 10 && r.Touch8 >= 10;
+            bool strongDrive = q.Impulse >= 12 && r.Speed >= 1 && q.Compression <= 1.5;
+            bool weakSwing = ev.Box30Ticks <= 2 || r.Wick <= 2 || r.Body <= 0 ||
+                (r.Body <= 2 && flat && !strongDrive);
+            bool established = cur.SepTicks >= 10 && slow >= 50 && q.Min24Step >= 0.75;
+            bool nearEight = cur.SepTicks >= 7.5 && fast >= 40 && slow >= 40 &&
+                q.Min8Step > 0 && ev.Box50Ticks >= 8 && r.Body >= 4;
+            bool aligned = fast >= 40 && slow >= 45 && q.Min8Step > 0 && q.Min24Step > 0;
+            double clearance = Math.Min(ev.Box30Ticks, Math.Min(ev.Box50Ticks, ev.Box100Ticks));
+
+            if (bars[start-3].Time < open) r.Reason = "PreOpenImpulse";
+            else if (ev.OppBars == 3)
+            {
+                if (aligned && cur.SepTicks >= 10 && ev.Box30Ticks >= 10 && ev.Box50Ticks >= 10)
+                    r.Rating = "Research";
+                r.Reason = "ThreeBar";
+            }
+            else if (ev.OppBars != 2) r.Reason = "Pattern";
+            else if (fast < 30 || slow < 40) r.Reason = "Slope";
+            else if (cur.SepTicks < 8 && !nearEight) r.Reason = "Separation";
+            else if (q.Min8Step < -0.5 || q.Min24Step <= 0) r.Reason = "Buckle";
+            else if (weakSwing) r.Reason = "WeakSwing";
+            else if (crowded && (cur.SepTicks < 10 || flat)) r.Reason = "Congestion";
+            else if (flat && q.Compression >= 1.5 && !strongDrive && !established) r.Reason = "Flattening";
+            else if (aligned && cur.SepTicks >= 10 && clearance >= 10 && q.Min8Step >= 0.5 &&
+                q.Compression <= 1.5 && ev.Pen8Ticks <= 4 && !crowded && r.Body >= 4)
+            {
+                r.Rating = "A+";
+                r.Reason = "BroadBreakout";
+            }
+            else if (aligned && (cur.SepTicks >= 10 || (cur.SepTicks >= 8.5 && fast >= 55)) &&
+                ev.Box30Ticks >= 8 &&
+                q.Min8Step >= 0.2 && q.Compression <= 2 && !crowded && r.Body >= 3)
+            {
+                r.Rating = "A";
+                r.Reason = "LocalBreakout";
+            }
+            else
+            {
+                r.Rating = "B";
+                r.Reason = nearEight && cur.SepTicks < 8 ? "NearEight" : flat ? (strongDrive ? "FastDrive" : "Flat8") :
+                    !aligned ? "Slope" : crowded ? "Congestion" : "LimitedClearance";
+            }
+            return r;
+        }
+    }
+
+    // Hypothetical single entries at the signal close. Stop/target prices are
+    // independent of learned grades and of any daily recovery sizing.
+    internal sealed class Ema8Replay
+    {
+        public const string Header = "ReplayV4,BlockedById,ExitTime,ExitTicks,ExitMs,FirstProfitMs,NextCloseMs,NextCloseMoveTicks,ExitBar,DelayProbeMs,ProbeCloseMs,ProbeMoveTicks,ReplayTargetTicks,TimingFlag";
+        public string Status = "ReviewOnly";
+        public int? BlockedBy, ExitBar, ProbeDelay, Target;
+        public string TimingFlag;
+        public double? ProbeMs, ProbeMove;
+        public double? Ticks, ExitMs, FirstProfitMs, NextCloseMs, NextMove;
+        public DateTime? ExitTime;
+
+        public void AppendCsv(StringBuilder sb)
+        {
+            sb.AppendFormat(CultureInfo.InvariantCulture,
+                ",{0},{1},{2:yyyy-MM-dd HH:mm:ss.fff},{3:F2},{4:F0},{5:F0},{6:F0},{7:F2},{8},{9},{10:F0},{11:F2},{12},{13}",
+                Status, BlockedBy, ExitTime, Ticks, ExitMs, FirstProfitMs, NextCloseMs, NextMove, ExitBar,
+                ProbeDelay, ProbeMs, ProbeMove, Target, TimingFlag);
+        }
+    }
+
+    internal sealed class Ema8Simulator
+    {
+        private readonly int delay, target;
+        public Ema8Simulator(int probeMs, int targetTicks = 7)
+        {
+            delay = Math.Max(0, probeMs);
+            target = Math.Max(1, targetTicks);
+        }
+        private Ema8LabelEntry active;
+        private int count;
+
+        public void Consider(Ema8LabelEntry e)
+        {
+            if (active != null)
+            {
+                e.Replay.Status = "Overlap";
+                e.Replay.BlockedBy = active.Id;
+                return;
+            }
+            if (e.Displacement.Research == null &&
+                (e.Review.Rating == "Marginal" || e.Review.Rating == "Research")) return;
+            active = e;
+            count = 0;
+            e.Replay.Status = "Open";
+            e.Replay.ProbeDelay = delay;
+            e.Replay.Target = target;
+        }
+
+        // Called before considering a new entry on the same closing bar.
+        public bool Advance(Ema8BarSnap b, double tick, int end)
+        {
+            if (active == null) return false;
+            Ema8Replay r = active.Replay;
+            if (b.Time.Date != active.Time.Date || b.Time.Hour * 100 + b.Time.Minute >= end)
+            {
+                r.Status = "Unresolved";
+                active = null;
+                return true;
+            }
+            int d = active.Direction;
+            double elapsed = (b.Time - active.Time).TotalMilliseconds;
+            double move = d * (b.Close - active.Close) / tick;
+            double best = d * ((d > 0 ? b.High : b.Low) - active.Close) / tick;
+            double worst = d * ((d > 0 ? b.Low : b.High) - active.Close) / tick;
+            if (++count == 1)
+            {
+                if (elapsed <= 0) r.TimingFlag = "NonAdvancingTimestamp";
+                r.NextCloseMs = elapsed;
+                r.NextMove = move;
+            }
+            // A close-time observation, never a synthetic fill at the requested delay.
+            if (!r.ProbeMs.HasValue && elapsed >= delay)
+            {
+                r.ProbeMs = elapsed;
+                r.ProbeMove = move;
+            }
+            if (!r.FirstProfitMs.HasValue && best > 0) r.FirstProfitMs = elapsed;
+            if (worst <= -14 && best >= target) r.Status = "Ambiguous";
+            else if (worst <= -14) { r.Status = "Stop"; r.Ticks = -14; }
+            else if (best >= target) { r.Status = "Target"; r.Ticks = target; }
+            else if (r.FirstProfitMs.HasValue && move >= 0 && d * (b.Close - b.Open) < 0)
+            {
+                r.Status = "Opposite";
+                r.Ticks = move;
+            }
+            else return false;
+            r.ExitTime = b.Time;
+            r.ExitMs = elapsed;
+            r.ExitBar = count;
+            active = null;
+            return true;
+        }
     }
 
     internal static class RangeBarEma8LabelerEngine
@@ -1149,20 +1599,28 @@ namespace PowerLanguage.Indicator
             if (dir * cur.Slope24 < cfg.Min24SlopeDegrees) return ev;
             if (cur.SepTicks < cfg.MinSepTicks) return ev;
 
-            ev = ComputeFeatures(hist, idx, dir, tickSize);
-            if (ev.OppBars != 2) return ev;
+            ev = ComputeFeatures(hist, idx, dir, tickSize, cfg.StartTime);
+            if (ev.OppBars < 1 || ev.OppBars > 3) return ev;
             if (ev.Gap8Ticks > 1.0 || ev.Pen8Ticks > 5.5) return ev;
             bool closeOk = dir > 0 ? cur.Close >= cur.Ema8 : cur.Close <= cur.Ema8;
             if (!closeOk) return ev;
-            if (ev.Box50Ticks < cfg.MinBox50Ticks) return ev;
             if (ev.Run24Bars < cfg.MinRun24Bars) return ev;
 
+            // V4 research uses local clearance. Keep the V3 flags for the comparison study.
+            ev.Displacement.Research = ev.Displacement.Classify(cur, ev);
+            if (ev.OppBars == 1 || ev.Box50Ticks < cfg.MinBox50Ticks) return ev;
+
+            if (ev.OppBars == 3)
+            {
+                ev.IsResearch = ev.Review.Rating == "Research";
+                return ev;
+            }
             ev.IsCandidate = true;
             ev.Direction = dir;
             return ev;
         }
 
-        public static Ema8CandidateEval ComputeFeatures(IList<Ema8BarSnap> hist, int idx, int dir, double tickSize)
+        public static Ema8CandidateEval ComputeFeatures(IList<Ema8BarSnap> hist, int idx, int dir, double tickSize, int opening)
         {
             Ema8CandidateEval ev = new Ema8CandidateEval();
             ev.Direction = dir;
@@ -1200,6 +1658,10 @@ namespace PowerLanguage.Indicator
                 else break;
             }
             ev.Run24Bars = run;
+            // Only use bars through the confirmation close.
+            ev.Quality = Ema8Quality.Measure(hist, idx, dir, tickSize, pkIdx, ev);
+            ev.Review = Ema8Review.Measure(hist, idx, dir, tickSize, ev, opening);
+            ev.Displacement = Ema8Displacement.Measure(hist, idx, dir, tickSize, opp);
             return ev;
         }
 

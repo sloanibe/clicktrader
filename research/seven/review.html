@@ -1,0 +1,122 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Seven ticks | MES morning study</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f4ef;color:#152e33;font:16px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1120px;margin:auto;padding:28px 24px 55px}header,footer,.line,nav{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}header,footer{padding:12px 0;border-bottom:1px solid #bdcbc6}
+.tag,header{font:bold 12px/1.6 ui-monospace,monospace;letter-spacing:1.4px;text-transform:uppercase}a{color:#15605d;text-decoration-thickness:1px;text-underline-offset:4px}h1{font:500 clamp(35px,5vw,65px)/1.09 Georgia,serif;letter-spacing:-1.6px;max-width:900px;margin:32px 0 12px}h2{font:500 32px/1.2 Georgia,serif;letter-spacing:-.5px;margin:0 0 12px}h3{font-size:17px;margin:0 0 8px}p{margin:10px 0;max-width:850px}section{background:white;border:1px solid #dee4de;border-radius:12px;padding:24px;margin:20px 0}.big{font-size:18px;max-width:860px}.warn{background:#fff1df;border-left:4px solid #b84d22;padding:16px 20px;margin:18px 0;border-radius:0 6px 6px 0}
+small,.muted{color:#52686d;font-size:14px}nav{gap:18px}button,select{border:1px solid #9eb3ad;background:white;font:600 14px system-ui;color:#19383c;border-radius:6px;padding:8px;max-width:100%;cursor:pointer}button:hover{background:#def1eb}.controls{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:right;font-size:15px;margin:12px 0}td,th{padding:9px;border-bottom:1px solid #e0e6e4}th{font-size:13px;color:#405b60;background:#f4f6f4}td:first-child,th:first-child{text-align:left}.good{color:#076d59;font-weight:650}.bad{color:#a23f26;font-weight:650}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;padding:15px 0}.stats div{border-top:2px solid #447b75;padding-top:10px}.stats strong{font-size:29px;display:block;line-height:1.2}
+canvas{width:100%;height:350px;display:block;background:#f7f9f8;border:1px solid #e5ece9;margin:14px 0}
+.chart{margin:16px 0}.barrow{display:grid;grid-template-columns:110px 1fr 90px;align-items:center;gap:8px;font-size:14px;min-height:25px}.track{position:relative;height:15px;background:#f5f7f5}.track:after{position:absolute;content:"";height:21px;top:-3px;width:1px;background:#667676;left:50%}.track i{height:100%;position:absolute}.barrow b{text-align:right}
+summary{cursor:pointer;font-weight:650;color:#176761}li{margin:6px 0}label{font-size:14px}footer{font-size:13px}
+@media(max-width:680px){main{padding:14px 10px}section{padding:14px}.stats{grid-template-columns:1fr 1fr}h2{font-size:26px}nav{gap:9px}.barrow{grid-template-columns:76px 1fr 59px}canvas{height:310px}button,select{font-size:13px}.controls{width:100%}}
+</style><main>
+<header><span>MES &nbsp; / &nbsp; 7-tick range bars</span><nav><a href="#test">Frozen test</a><a href="#fit">Historical fit</a><a href="#inspect">Trade charts</a></nav></header>
+<h1>Can trading the open earn seven ticks a day?</h1>
+<p class="big">The leading pullback rule lost 54 ticks in the reserved test. A later search found a compression fade that earned seven net ticks on every complete morning, with eight recoveries. One additional morning exposed a full two-trade loss.</p>
+<div class="warn"><strong>November 5 matters.</strong> The session had a 160-minute data gap starting at 6:50 AM. Both stops had already hit by 6:36:44 AM, costing 52 ticks. The fitted rule therefore failed on an observable morning outside the 58 used to select it. <a href="#inspect" onclick="jump(20261105)">Inspect both trades</a></div>
+<section id="test"><div class="tag">01 &nbsp; / &nbsp; Before tuning on all days</div><h2>What survived the test?</h2>
+<p>32 reconstructed mornings for discovery, 12 native mornings for validation, then 14 native mornings held back from this search. Some dates had been studied in prior project work. The last block runs from November 19 to December 9, 2026.</p>
+<div class="line"><select id="stage" aria-label="Sample"><option value="test">Reserved test</option><option value="validation">Validation</option><option value="discovery">Discovery</option></select>
+<select id="scenario" aria-label="Execution"><option value="base">Base fills</option><option value="trade_through">Require one tick through</option><option value="delay_bar">Enter one bar later</option><option value="extra_cost">One extra tick of cost</option><option value="combined">Extra cost and trade-through</option></select></div>
+<div class="scroll" id="scores"></div>
+<p class="muted">First win counts days with a winning first trade. Worst day uses realized P&amp;L. Low includes adverse moves while trades were open. Gross hits count realized gains before modeled costs using the same trades. One extra tick of cost can block a second trade under the daily risk limit.</p>
+<p>The directional switch earned 29 ticks in the base test. It lost 40 ticks when the target needed a one-tick trade-through. Randomizing its direction at the same triggers reached at least 13 of 14 goals in 23.4% of the possible random paths, weighted by probability.</p>
+<details><summary>How the two leading rules work</summary><p>The primary looks for a 16-bar trend, a slower five-bar pullback and two bars back in the trend direction. A 28-tick stop and three ticks of cost mean a loss costs 31 ticks. Its budget permits only one full loss.</p><p>The directional switch looks back at how often and how far prices continued after earlier bars. It follows or fades the latest direction after at least two same-direction closes. After a loss it waits four bars, then targets the remaining daily deficit. Two stops cost 62 ticks. It was the best of several comparisons on the last block, which makes that ranking exploratory.</p></details>
+</section>
+<section id="fit"><div class="tag">02 &nbsp; / &nbsp; Selected on the entire sample</div><h2>The compression fade</h2>
+<p>After the test, 6,546,334 combinations were replayed on all 58 mornings. Four parameter combinations using one signal reached the goal every day. These results describe the fitted sample only.</p>
+<div class="stats"><div><strong>58 / 58</strong><small>At goal by 7:30 AM</small></div><div><strong>50 / 58</strong><small>First trades that won</small></div><div><strong>+406</strong><small>Net ticks from 66 trades</small></div><div><strong>−51</strong><small>Lowest intraday P&amp;L in ticks</small></div></div>
+<p>Compare the last 10 completed bars with the last 48, both ending before the signal bar. When the short range is at most 35% as wide, fade a push to its edge. The rule uses price alone.</p>
+<details><summary>Exact paper simulation</summary><ol>
+<li>Use bars from 6:30 AM Pacific with 48 preceding bars of context. Label each by whether it closed at its high or low, including dojis.</li>
+<li>Use the high minus the low across each lookback. A high-closing bar must finish within the upper 5% of the short range or above it. Reverse for a low-closing bar. Skip runs longer than five bars including the signal.</li>
+<li>Divide the 48-bar close change by the sum of absolute close changes. Signed in the signal bar’s direction, this must be at least −0.25.</li>
+<li>Simulate a short against a high close or a long against a low close at the next chart open. Use a 10-tick target, 23-tick stop and three ticks of round-trip costs. Stop for the day at +7 net.</li>
+<li>Following a loss of 26 ticks, skip 12 completed bars after the exit bar. On the next valid signal, keep size and stop fixed and set the target to 36 ticks. A win nets 33 and brings the day to +7. Two stops end the day at −52.</li>
+</ol></details>
+<div class="line" style="margin-top:22px"><h3>Execution sensitivity</h3><select id="source" aria-label="Data source"><option value="all">All 58 mornings</option><option value="native">26 native mornings</option><option value="ask">32 rebuilt mornings</option></select></div>
+<div id="stress" class="scroll"></div>
+<h3>Moving the start later changes the outcome</h3><small>Net ticks across the same 58 mornings. Each row replays one alternative start time, Pacific.</small><div class="chart" id="starts"></div>
+<p>Across 6,561 nearby parameter sets, 5,226 made money on this same data. Changing the 35% threshold alone to 30% reduced net ticks from +406 to −40. The 2,349 later, non-overlapping signals averaged −2.26 ticks with a fixed 10-tick target and 23-tick stop.</p></section>
+<section id="inspect"><div class="tag">03 &nbsp; / &nbsp; Chart review</div><h2>Inspect the entries and exits</h2>
+<p class="muted">66 fitted trades and five from excluded dates. The shaded boxes span the 48 and 10 bars before the gold signal bar. All prices are MES chart prices. Signal and exit times use bar timestamps, which approximate fills.</p>
+<div class="line"><div class="controls"><button aria-label="Previous trade" id="prev">←</button><select id="trade" aria-label="Trade"></select><button aria-label="Next trade" id="next">→</button></div>
+<label><input type="checkbox" id="show" checked> Show outcome</label></div>
+<canvas id="chart" aria-label="Candlestick chart highlighting the compression zone, signal and optional trade outcome"></canvas>
+<strong id="explain"></strong><p id="result"></p><div class="controls"><button onclick="jump(20260820)">Deepest recovery</button><button onclick="jump(20261105)">November 5 loss</button><button onclick="jump(20261123)">84 ms example</button></div>
+</section>
+<section><h2>What the data can support</h2>
+<p>The native file contains 26 complete eligible MESZ26 mornings from November 2 to December 9. Earlier MESU26 ask quotes provide 32 additional reconstructed mornings from June 29 to September 11 in two blocks. Ask-only updates cannot establish executable two-sided fills. The tick replay reached the goal on 32 of 32 with touch fills and 31 of 32 with one tick through.</p>
+<p>October 30 ended after one 26-tick loss with the recovery unknown. November 5 lost 52 ticks before the gap. September 7 and November 26 were cash-market holidays. November 27 used an early close. The brief December 11 excerpt has no opening session.</p>
+<p>Each simulation uses one contract, no overlapping positions, the next chart open and a two-tick spread plus one tick in fees per round trip. No new signals at or after 11 AM, with an earlier cutoff on November 27. Stops have priority. Open positions flatten at the first completed bar at or after the cash close.</p>
+<p><strong>For paper testing only.</strong> Chart prices can be synthetic, particularly in fast markets. There is no fresh test of the fitted rule on a full set of later sessions. This report contains simulated results and has no broker connection.</p></section>
+<footer>December 12, 2026 &nbsp; · &nbsp; Local research &nbsp; · &nbsp; All times Pacific<a href="#">Back to top ↑</a></footer>
+</main><script>
+const data=/*DATA*/,el=id=>document.getElementById(id),all=data.trades
+const names={primary:'Pullback · primary',perfect:'48-bar breakout',model:'Model average',vote:'Signal vote',range:'Opening range fade',regime:'Directional switch',follow:'First bar, follow',fade:'First bar, fade'}
+const stressNames={base:'Base fills',single:'One trade only',trade_through:'One tick through',two_through:'Two ticks through',delay_bar:'Delay one bar',extra_cost:'One extra tick of cost',combined:'Extra cost + one through',two_cost:'Two extra ticks of cost',skip_1_min:'Skip first minute',skip_5_min:'Skip first five minutes'}
+function signed(n){return (n>0?'+':'')+n}
+function time(t,detail=true){
+ const ms=Math.round(t*1000),two=n=>String(Math.floor(n)).padStart(2,'0')
+ return two(ms/3600000)+':'+two(ms/60000%60)+(detail?':'+two(ms/1000%60)+'.'+String(ms%1000).padStart(3,'0'):'')
+}
+function table(rows,labs){
+ return '<table><thead><tr><th>Rule or scenario</th><th>+7 days</th><th>By 8 AM</th><th>First win</th><th>Trades</th><th>Gross hits</th><th>Net ticks</th><th>Worst day</th><th>Low</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+labs[r.strategy||r.scenario]+'</td><td>'+r.hits+'/'+r.days+'</td><td>'+r.early+'</td><td>'+r.first+'</td><td>'+r.trades+'</td><td>'+r.gross_hits+'</td><td class="'+(r.net>=0?'good':'bad')+'">'+signed(r.net)+'</td><td>'+signed(r.worst)+'</td><td>'+r.low+'</td></tr>').join('')+'</tbody></table>'
+}
+function render(){
+ el('scores').innerHTML=table(data.scorecard.filter(r=>r.split===el('stage').value&&r.scenario===el('scenario').value),names)
+ el('stress').innerHTML=table(data.fitted_stress.filter(r=>r.source===el('source').value),stressNames)
+}
+for(let k of ['stage','scenario','source'])el(k).onchange=render
+el('starts').innerHTML=data.start_time.filter(r=>r.direction==1).map(r=>{
+ let w=Math.abs(r.net)/8.5
+ return '<div class="barrow"><span>'+time(23400+r.minutes_after_open*60,false)+'</span><div class="track"><i style="width:'+w+'%;left:'+(r.net>0?50:50-w)+'%;background:'+(r.net>0?'#167b69':'#bc5938')+'"></i></div><b>'+signed(r.net)+'</b></div>'
+}).join('')
+function day(n){let s=String(n);return s.slice(4,6)+'/'+s.slice(-2)}
+all.forEach((t,i)=>el('trade').add(new Option(day(t.day)+' · '+time(t.time,false)+' · '+(t.side>0?'Long':'Short')+' #'+t.bar_id,i)))
+function jump(date){el('trade').selectedIndex=all.findIndex(t=>t.day===date);draw()}
+function change(n){el('trade').selectedIndex=(el('trade').selectedIndex+n+all.length)%all.length;draw()}
+el('prev').onclick=()=>change(-1);el('next').onclick=()=>change(1)
+el('trade').onchange=el('show').onchange=draw
+function draw(){
+ const t=all[el('trade').selectedIndex],show=el('show').checked,b=show?t.bars:t.bars.slice(0,49)
+ const cv=el('chart'),w=cv.clientWidth,h=cv.clientHeight,s=devicePixelRatio||1
+ cv.width=w*s;cv.height=h*s
+ const ctx=cv.getContext('2d');ctx.scale(s,s)
+ const high=arr=>Math.max(...arr.map(v=>v[1])),low=arr=>Math.min(...arr.map(v=>v[2]))
+ const wide=b.slice(0,48),short=b.slice(38,48),ratio=(high(short)-low(short))/(high(wide)-low(wide))
+ const goal=t.price+t.side*t.target,stop=t.price-t.side*t.stop
+ const top=Math.max(high(b),show?Math.max(goal,stop):0)+5,bottom=Math.min(low(b),show?Math.min(goal,stop):Infinity)-5
+ const right=w-(w<600?65:97),dx=(right-14)/b.length,x=i=>12+dx*(i+.5),y=p=>20+(top-p)/(top-bottom)*(h-38)
+ function line(x0,y0,x1,y1,color,width=1){ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke()}
+ function box(a,i,j,fill,border){
+  ctx.fillStyle=fill;ctx.fillRect(x(i)-dx/2,y(high(a)),dx*(j-i),y(low(a))-y(high(a)))
+  ctx.strokeStyle=border;ctx.strokeRect(x(i)-dx/2,y(high(a)),dx*(j-i),y(low(a))-y(high(a)))
+ }
+ ctx.font='12px system-ui';ctx.fillStyle='#50646a'
+ for(let p=Math.ceil(bottom/20)*20;p<top;p+=20){
+  line(0,y(p),right,y(p),'#e2e9e6')
+  if(!show||[t.price,goal,stop].every(k=>Math.abs(y(p)-y(k))>16))ctx.fillText((p/4).toFixed(2),right+5,y(p)+4)
+ }
+ box(wide,0,48,'#5879970e','#96aab8');box(short,38,48,'#08a48b20','#2d9686')
+ ctx.fillStyle='#d79b2638';ctx.fillRect(x(48)-dx/2,0,dx,h)
+ b.forEach(([o,hi,lo,c],i)=>{
+  const color=i===48?'#b06a09':hi===c?'#087a6b':'#c45236'
+  line(x(i),y(hi),x(i),y(lo),color,Math.max(1,dx*.1));ctx.fillStyle=color
+  const bw=Math.max(1,dx*.66)
+  ctx.fillRect(x(i)-bw/2,Math.min(y(o),y(c)),bw,Math.max(1.5,Math.abs(y(o)-y(c))))
+ })
+ if(show){
+  for(const [p,label,color] of [[goal,'TP','#006653'],[stop,'SL','#a33b20'],[t.price,'In','#223a49']]){
+   ctx.setLineDash([4,3]);line(x(48),y(p),right,y(p),color,1.5);ctx.setLineDash([]);ctx.fillStyle=color
+   ctx.font=(w<600?'10':'12')+'px system-ui';ctx.fillText(label+' '+(p/4).toFixed(2),right+2,y(p)+4)
+  }
+  ctx.beginPath();ctx.arc(x(b.length-1),y(t.pnl>0?goal:stop),4,0,Math.PI*2);ctx.fillStyle='#182f3b';ctx.fill()
+ }
+ el('explain').textContent=t.source+' · '+time(t.time)+' PT · '+(t.side>0?'Long':'Short')+' · '+(ratio*100).toFixed(1)+'% range ratio'
+ el('result').textContent=show?'Entry '+(t.price/4).toFixed(2)+'  ·  Exit bar '+time(t.exit_time)+'  ·  Trade '+signed(t.pnl)+' ticks  ·  Day so far '+signed(t.net)+' ticks  ·  Lowest P&L so far '+t.low+' ticks':'Only the bars through the signal are displayed.'
+}
+window.addEventListener('resize',draw);render();jump(20261105)
+</script></html>

@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MESZ26 · Choosing the first exit</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f4f6;color:#142f42;font:16px/1.55 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main,header>div{max-width:1110px;width:94%;margin:auto}header{background:#102f43;color:white;padding:32px 0 40px}
+h1,h2,h3,p{margin:0 0 12px}h1,h2{line-height:1.17;letter-spacing:-.035em}h1{font-size:clamp(30px,4.1vw,46px)}h2{font-size:25px}
+header p{color:#d9e7ee;max-width:880px;font-size:17px}header small{color:#79efd0}small,label{font-size:12px;font-weight:700;letter-spacing:.055em;text-transform:uppercase}
+section{background:white;border:1px solid #dce3e6;border-radius:14px;padding:24px;margin:17px auto}section:first-child{margin-top:-23px}
+strong,b{font-weight:700}.pos{color:#006857}.neg{color:#ae372d}.note{border-left:4px solid #e5a235;background:#fff7e9;padding:12px 16px;margin:12px 0}.meta,footer{font-size:14px;color:#425d70}
+.row,nav{display:flex;gap:12px;flex-wrap:wrap;align-items:end}.row>article{align-self:stretch;flex:1;min-width:min(270px,100%);background:#f0f5f7;border-radius:10px;padding:15px}
+select,button,input{font:inherit;color:inherit;border:1px solid #a8bac5;border-radius:6px;background:white;max-width:100%;padding:8px;cursor:pointer}
+label{color:#3d586b;max-width:100%}select{display:block;font-size:15px;font-weight:500}button:hover{background:#e6f4f1}button{font-size:14px;font-weight:600}a{color:#00646c}
+#kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(116px,1fr));gap:9px;margin:17px 0}#kpi div{background:#eff5f6;padding:10px;border-radius:9px}
+#kpi strong{display:block;font-size:24px}#kpi small{color:#496375}.scroll{overflow:auto;margin:12px 0}
+table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:14px}
+th,td{padding:8px 10px;text-align:right;border-bottom:1px solid #e2e9ed}th{font-size:13px;color:#3d586b;background:#f1f5f7}
+td:first-child,th:first-child{text-align:left}tr.mark{background:#dff6ef}tr:hover{background:#eef7fb}
+#calendar{display:grid;gap:5px;grid-template-columns:repeat(10,1fr);margin-bottom:14px}#calendar button{background:#e6f6f0;border:1px solid transparent;line-height:1.4;padding:6px 0}
+#calendar button small{color:#405c69;display:block;font-size:11px}#calendar .loss{background:#fff0e9}#calendar .flat{background:#eef2f5}#calendar button[aria-pressed=true]{border-color:#183e55;box-shadow:inset 0 0 0 1px #183e55}
+#calendar button:hover{border-color:#005e51}svg{width:100%;display:block;height:auto}summary{cursor:pointer;font-weight:650;color:#164e67}li{margin-bottom:7px}
+#range{display:block;width:100%;accent-color:#007261}#targetbox{background:#f0f5f7;border-radius:12px;padding:15px;margin-bottom:10px}footer{padding:0 0 32px}code{font-size:.94em}
+@media(max-width:680px){section{padding:15px}#calendar{grid-template-columns:repeat(5,1fr)}h2{font-size:22px}.scroll{max-width:100%}td,th{padding:7px}label,select{width:100%}}
+@media print{body,header{background:white;color:#173549}header p,header small{color:#173549}section{break-inside:avoid}table,td,th{font-size:10px;padding:4px}.scroll{overflow:visible}}
+</style>
+<header><div><small>MESZ26 &nbsp; / &nbsp; 7-tick ask bars &nbsp; / &nbsp; Nov 2 – Dec 11, 2026</small>
+<h1>Give the first EMA trade room to earn 12</h1>
+<p>Paper-test a stronger opening breakout, then require 10 ticks between the EMAs before taking a second or third trade. Keep the daily recovery goal at +7.</p></div></header>
+<main>
+<section><h2>One rule for the next paper test</h2>
+<div class="row"><article><small>01 &nbsp; First entry</small><h3>EMA bounce only</h3>Take the first combined-labeler E signal graded B, A or A+ with <b>Box100Ticks ≥ 10</b>. Aim for +12 after exit costs. That requires a +14 chart move. Skip the morning if no opening EMA qualifies.</article>
+<article><small>02 &nbsp; If still below +7</small><h3>Allow EMA or pin</h3>After any first exit, including a scratch, require <b>at least 10 ticks between the 8 and 24 EMAs</b>. Take the next qualifying E or P marker. Target only enough to finish the day at +7 net.</article>
+<article><small>03 &nbsp; Every trade</small><h3>Three entries at most</h3>Fixed size, one position. Stop at −14 chart ticks. Take the first opposite-color close that preserves net breakeven or better. End after reaching +7 realized, three entries, or when another stop could put the day below −32.</article></div>
+<p style="margin-top:15px">Open trades from 06:30 to before 08:00 Pacific. An open trade can finish later. Allow a new entry at the previous trade’s exit-bar close. All default results deduct two ticks on exit, zero on entry and exclude commissions. A stop normally realizes −16. There is no automatic first-trade exit at +7 while the +12 attempt remains open.</p>
+<p class="note"><b>Limits of the result.</b> The selected replay earned +242 ticks on this contract. The identical rule lost 103 on 32 earlier rebuilt ask sessions. Repeatedly choosing the best rule from earlier days also lost 23 on the next 20 dates. Keep this as a research candidate. No indicator or order settings have changed.</p>
+<details><summary>How the marker and breakout measurements work</summary>
+<p>These IDs come from the combined labeler. Its default pin set includes PB1 and PB2, first in an aligned run, with the yellow EMA condition. Standalone V2 IDs differ. For a long, compare the high of the prior 14 bars with the high of the 100-bar window ending 11 bars before the signal. The recent high must exceed that older high by at least 10 ticks. For a short, the recent low must be at least 10 ticks below the older low. This is the existing Box100Ticks field, including pre-open history. It is the tightest of the combined labeler’s nested 30, 50 and 100 bar comparisons.</p>
+<p>The second and third trades use the absolute difference between the two EMAs on the signal bar, in ticks, before rounding. The breakout threshold applies only to entry one. The recovery target in chart ticks is 9 minus the realized tick balance. Stops and targets inside a bar precede its close. A zero-body bar has no opposite color.</p></details>
+</section>
+<section><small>Interactive replay</small><h2>Compare the mornings</h2>
+<nav><label>Data<select id="contract"><option value="Z">MESZ26 · 30 dates</option><option value="U">MESU26 · 32 earlier dates</option></select></label>
+<label>Strategy or stress test<select id="choice"></select></label><button id="reset">Reset to proposed rule</button></nav>
+<div id="kpi" aria-live="polite"></div><p class="meta" id="desc"></p>
+<svg id="curve" viewBox="0 0 940 192" role="img" aria-label="Cumulative tick balance for the selected strategy and the three-trade baseline"></svg>
+<p class="meta"><b class="pos">Teal</b> shows cumulative ticks for the selection. Gray shows a +7 opening target with identical limits and no extra breakout or separation tests. Both use the same dates. The gray line always uses baseline fills.</p>
+<p>Choose a date to inspect every trade and the signals available at each decision.</p>
+<div id="calendar"></div><h3 id="when"></h3>
+<div id="log" class="scroll"></div>
+<details id="opportunities"><summary>Show all combined markers on this date</summary>
+<p class="meta">E and P numbers identify the combined chart signals. The highlighted rows were taken. Only a qualifying E can open under the proposed rule. Check the time of the previous exit before counting the next signal. Times are Pacific.</p>
+<div id="marks" class="scroll"></div></details>
+<p class="meta">Fill is a modeled exit price. Exit time identifies the bar containing the exit. Earlier-contract U numbers identify rebuilt bar indices. Download <a href="Z_selected.csv">the 47 selected trades</a> or <a href="Z_daily.csv">all current daily paths</a>.</p></section>
+<section><h2>How much to ask of the first trade</h2>
+<p>All other rules stay fixed. Move the slider to test first-trade targets from 7 to 17 net ticks.</p>
+<div id="targetbox"><label for="range">First target · <span id="ticks"></span></label><input id="range" type="range" min="7" max="17" step="1" value="12"><div id="result" aria-live="polite"></div></div>
+<div id="targets" class="scroll"></div>
+<p>A +7 target finished 24 mornings in one trade. At +12 that fell to 14, but both reached the daily goal 26 times. The higher target earned 70 extra ticks in 11 additional trades. The +14 version made 14 more ticks than +12, then lost that advantage with either a worse entry or a worse exit.</p>
+<p>The finer check at +13 produced +250 with 13 one-and-done mornings. Charging one tick on entry and three on exit simultaneously reduced that result to −2, versus +33 at +12. The larger search used coarser targets. The finer checks did not change the selection.</p>
+<p class="meta">“Through” requires one tick beyond target without additional credit. “Entry 1” adds one tick of entry cost. “Exit 3” charges three ticks on exit. A −17 stop then blocks another full stop under the −32 budget.</p></section>
+<section><h2>What changed the outcome?</h2>
+<div class="scroll"><table><thead><tr><th>Current contract</th><th>Active</th><th>Goal days</th><th>Trades</th><th>Net ticks</th><th>Worst day</th></tr></thead>
+<tbody id="contrast"></tbody></table></div>
+<p>With the same three-entry ceiling, both filters add 103 ticks over the unfiltered +12 run. Letting pins join the recovery raised goal days from 21 to 26 versus EMA recovery alone. Requiring only pins for recovery missed useful EMA signals. A fourth and fifth attempt together added one goal day but gave back eight ticks and increased the worst loss from 9 to 25.</p>
+<p><b>The two losses were November 16 (−9) and November 20 (−1).</b> November 3 had no qualifying opener. E5 cleared the older range by just two ticks. November 26 had no combined marker. There were 14 days at +12 and 12 at +7. December 3 finished at +7 after E228, P151 and P153.</p>
+<p><b>Keep timing visible for review.</b> Adding a 15, 20 or 25 second six-bar minimum to both stages reduced +242 to +153, +204 and +107 respectively. A 15-second minimum with a 40% directional efficiency exception in place of the opening breakout earned +229 and reached the goal on 27 dates. It fell to +82 under three-tick exits, versus +128 for the chosen rule.</p>
+<p>The EMA separation threshold matters. Applying nine ticks delivered +170, ten delivered +242 and eleven delivered +235. Moving the opening breakout threshold from 10 to 9 or 11 left the total unchanged. These are observations on this sample, not measured probabilities of live execution.</p>
+</section>
+<section><h2>Where confidence falls</h2>
+<div class="row"><article><h3>Earlier contract</h3>The same C# detector found 127 markers over 32 rebuilt MESU26 sessions. The rule traded on 24 and reached +7 on 11. It earned <b class="neg">−103 ticks</b> versus −68 for the simpler three-entry comparison. Six bars took a median 84 seconds at those signals versus 18.42 seconds here. Contract, pace and bar construction all changed.</article>
+<article><h3>Forward selection</h3>Starting with ten dates, choose a rule on the history so far and apply it to the next five dates. Repeat four times. The four blocks earned −33, +39, +7 and −36. This tests the <b>selection process</b>, which changed rules each time. The final chosen rule has no untouched forward sample on this contract.</article>
+<article><h3>Execution stress</h3>Every one of the 489 signals had the next bar open one tick beyond the signal close. One tick worse entry reduced +242 to +187. An additional tick at both entry and exit left <b>+33</b>, or −5 with a further illustrative fee of one tick per trade. No matching bids or actual fills were available.</article></div>
+<p style="margin-top:15px">The largest realized drop from peak to trough was 16 ticks. This excludes open-position heat. The −32 budget checks room for a stop before entry. Actual price gaps and costs can exceed a modeled limit.</p>
+<p>A missed signal also changes later opportunities. Omitting any one selected entry and replaying the full day left at least +198 over the sample. Dropping 10% of signals at random and independently applying a 15% chance of each of three stresses (entry, exit, through) produced a median +173 across 1,000 simulated contracts. Those probabilities are illustrative and reuse the same prices.</p>
+<details><summary>Selection process, evidence and reproducibility</summary>
+<p>I ran the combined labeler’s C# engine on 142,114 native bars. All 489 automatic markers matched the export by time, direction, type, grade and bar index. Hidden overlaps became eligible only if the new path was flat. A separate implementation using the raw export independently matched all 47 fills for the chosen run.</p>
+<p>The search compared 24 opening filters, 20 opening exits, 17 recovery filters and three entry limits, or 24,480 combinations. These included time, early drive, grade, pullback stall, directional efficiency, breakout, EMA slopes and gaps, pin requirements, fixed targets, runners and extensions decided after one or two bars. Changes based on a completed bar took effect on the following bar. An ambiguous raised-stop hit was scored conservatively. The chosen rule has no raised stop.</p>
+<p>21,420 combinations traded on at least 27 dates. The ranking used net ticks less one illustrative tick per completed trade, plus a seven-point bonus for each day at or above +7. Base fills received half the weight. One tick through, one tick worse entry and one tick worse exit each received one sixth. A three-point penalty applied per added condition. These weights express a preference, not a profit forecast. The same rule led in 21 of 30 weighting checks.</p>
+<p>The search used all dates and the same data informed prior experiments. The initial 20 and final ten totals of +147 and +95 are descriptive. Excluding one five-date block at a time, reselecting from the rest and pooling only omitted dates gave +46. For context see <a href="https://escholarship.org/uc/item/4w1110bb">Bailey and colleagues on backtest overfitting</a> and <a href="https://www.nfa.futures.org/rulebooksql/rules.aspx?RuleID=9025&amp;Section=9">NFA guidance on hypothetical results</a>.</p>
+</details>
+<p class="note"><b>Next check.</b> Freeze the proposed and simple three-entry rules for the next 30 consecutive paper sessions. Record actual bid and ask quotes, fills, commissions, signals missed, daily target rate and worst drawdown. Include dates with no trades and avoid choosing new thresholds during the comparison.</p>
+</section>
+<footer><a href="README.md">Methods</a> · <a href="Z_benchmarks.csv">Scenarios</a> · <a href="search.csv">Full search</a> · <a href="walk_forward.csv">Forward blocks</a> · <a href="U_selected.csv">Earlier contract</a> · <a href="nearby.csv">Threshold checks</a> · <a href="mixed.csv">Random fill tests</a></footer>
+</main>
+<script>
+const all=/*DATA*/;
+const $=id=>document.getElementById(id);
+const fmt=n=>n>0?'+'+n:String(n).replace('-','−');
+const sig=v=>'<b class="'+(v>0?'pos':v<0?'neg':'')+'">'+fmt(v)+'</b>';
+const label={
+ 'Proposed':'Proposed · +12 then recover to +7',
+ 'Three trades, first +7':'Simple comparison · +7, three trades',
+ 'Three trades, first +12':'No extra filters · +12, three trades',
+ 'Higher opening target':'Same filters · +14 first',
+ 'Most goal days':'Highest goal count · +7 and stricter pins',
+ 'All winners run':'First position runs until opposite close',
+ 'Protect after strong close':'First runner with a raised stop',
+ 'Pins in recovery only':'Only pin entries after opening trade',
+ 'EMA recovery only':'Only EMA entries after opening trade',
+ 'Pace or efficient':'15 seconds or 40% efficiency to open',
+ 'through':'Stress · one tick through',entry1:'Stress · one tick on entry',exit3:'Stress · three ticks on exit',
+ entry1_exit3:'Stress · one on entry, three on exit',entry1_through:'Stress · one on entry and one through',
+ entry2:'Stress · two ticks on entry',stop12:'Stop at 12 ticks',stop13:'Stop at 13 ticks',stop15:'Stop at 15 ticks',stop16:'Stop at 16 ticks'
+};
+const trs=(rows,mark=()=>false)=>rows.map((r,i)=>'<tr class="'+(mark(i)?'mark':'')+'">'+r.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('');
+const tbl=(headers,rows,mark)=>'<table><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+trs(rows,mark)+'</tbody></table>';
+let selected='2026-12-03';
+const active=()=>all[$('contract').value][$('choice').value];
+function menu(){
+ let choices=$('choice');choices.replaceChildren();
+ const keys=Object.keys(all[$('contract').value]);
+ for(const key of ['Proposed',...keys.filter(k=>k!=='Proposed')])choices.add(new Option(label[key]||key,key));
+ draw()
+}
+function draw(){
+ const d=active(),x=d.summary,dates=Object.keys(d.days),recent=$('contract').value==='Z';
+ if(!dates.includes(selected))selected=dates.find(day=>d.days[day][1]>0);
+ $('kpi').innerHTML=[['Ticks',sig(x.net)],['Goal / active',x.goals+' / '+x.active],['One trade¹',x.one],['Trades',x.trades],['Worst day',sig(x.worst)],['After fee²',sig(x.after_fee)]].map(([a,b])=>'<div><small>'+a+'</small><strong>'+b+'</strong></div>').join('');
+ $('desc').textContent='¹ Mornings reaching +7 on the first trade. ² Subtracts an illustrative extra tick per trade without changing the rules. '+(dates.length-x.active)+' dates had no trades. '+(recent?'':'Earlier ask reconstruction, with one-second timestamps.');
+ const summed=s=>Object.values(s.days).reduce((a,v)=>[...a,a[a.length-1]+v[0]],[0]);
+ const ref=summed(all[$('contract').value]['Three trades, first +7']),data=summed(d);
+ const low=Math.min(...data,...ref,0),high=Math.max(0,...data,...ref);
+ const X=i=>58+812*i/dates.length,Y=v=>151-(v-low)*125/(high-low||1);
+ let svg='';
+ for(const v of new Set([0,low,high])){
+  if(v!==0&&Math.abs(Y(v)-Y(0))<13)continue;
+  svg+='<path stroke="#dce4eb" d="M50 '+Y(v)+'H885"/><text x="44" y="'+(Y(v)+4)+'" text-anchor="end" fill="#465e70" font-size="13">'+fmt(v)+'</text>';
+ }
+ for(const [a,color] of [[ref,'#9aaab5'],[data,'#007563']]){
+  svg+='<polyline fill="none" stroke="'+color+'" stroke-width="3.5" points="'+a.map((v,i)=>X(i)+','+Y(v)).join(' ')+'"/>';
+ }
+ svg+=dates.map((day,i)=>'<circle cx="'+X(i+1)+'" cy="'+Y(data[i+1])+'" r="4" fill="#007563"><title>'+day+' · '+fmt(data[i+1])+' cumulative</title></circle>').join('');
+ for(const i of [0,Math.floor(dates.length/3),Math.floor(2*dates.length/3),dates.length-1])svg+='<text x="'+X(i+1)+'" y="180" text-anchor="middle" font-size="14" fill="#465e70">'+dates[i].slice(5)+'</text>';
+ $('curve').innerHTML=svg+'<text x="886" y="'+(Y(data.at(-1))+5)+'" font-size="15" font-weight="bold" fill="#006857">'+fmt(data.at(-1))+'</text>';
+ $('calendar').innerHTML=dates.map(day=>{const [n,count]=d.days[day];return '<button data-day="'+day+'" class="'+(!count?'flat':n<0?'loss':'')+'"><small>'+day.slice(5).replace('-','/')+'</small>'+(count?sig(n):'—')+'</button>'}).join('');
+ for(const btn of $('calendar').children)btn.onclick=()=>{selected=btn.dataset.day;show()};
+ show();
+}
+function show(){
+ const d=active(),rows=d.trades[selected]||[];
+ for(const btn of $('calendar').children)btn.setAttribute('aria-pressed',btn.dataset.day===selected);
+ $('when').textContent=selected+'   ·   '+(rows.length?fmt(d.days[selected][0])+' ticks':'No eligible entry');
+ const price=x=>Number(x).toFixed(2);
+ $('log').innerHTML=rows.length?tbl(['ID','Grade','Side','Entry PT','Price','Exit bar PT','Fill','Exit','Ticks','Day'],rows.map(([id,g,side,time,entry,end,fill,why,pnl,net])=>[id,g,side,time,price(entry),end,price(fill),why,sig(pnl),sig(net)])):'';
+ $('opportunities').hidden=$('contract').value==='U';
+ const signals=all.features[selected]||[];
+ $('marks').innerHTML=signals.length?tbl(['ID','Time','Grade','Side','Box 100','EMA gap','6 bars · sec',...($('choice').value==='Proposed'?['Decision']:[])],signals.map(([id,t,g,s,box,sep,pace,why])=>[id,t,g,s,box||'—',Number(sep).toFixed(2),Number(pace).toFixed(2),...($('choice').value==='Proposed'?[why]:[])]),i=>rows.some(r=>r[0]===signals[i][0])):'No combined markers in the entry window.';
+}
+$('contract').onchange=menu;$('choice').onchange=draw;
+$('reset').onclick=()=>{$('contract').value='Z';selected='2026-12-03';menu()};
+$('range').oninput=()=>{
+ const t=$('range').value,v=all.targets.find(r=>r.target===t);
+ $('ticks').textContent='+'+t+' ticks net';
+ $('result').innerHTML=sig(v.net)+' ticks over 30 dates · '+v.one+' one-and-done mornings · '+v.goals+' goals · '+v.trades+' trades';
+ $('targets').innerHTML=tbl(['Target','One trade','Goals','Net','Through','Entry 1','Exit 3','Entry 1 + exit 3'],
+ all.targets.map(r=>['+'+r.target,r.one,r.goals,...[r.net,r.through,r.entry1,r.exit3,r.entry1_exit3].map(sig)]),i=>all.targets[i].target===t)
+};
+const tests=['Unrestricted first +7','Three trades, first +7','Three trades, first +12','Breakout only','Separation only','Same filters, first +7','Proposed','Either family first','EMA recovery only','Pins in recovery only','Two trades','Five trades','No recovery limit','Most goal days'];
+$('contrast').innerHTML=trs(tests.map(k=>{const r=all.Z[k].summary;return [label[k]||k,r.active,r.goals,r.trades,sig(r.net),sig(r.worst)]}),i=>tests[i]==='Proposed');
+menu();$('range').oninput();
+</script></html>

@@ -1,0 +1,68 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>MES • Swing retest review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f9;color:#152840;font:16px/1.53 system-ui;font-variant-numeric:tabular-nums}main{max-width:1080px;margin:auto;padding:28px 14px}h1,h2,p{margin:6px 0 14px}h1{font-size:clamp(26px,4vw,38px);letter-spacing:-1px}h2{font-size:21px}small,.muted{color:#4c6074}header{font-size:13px;letter-spacing:1.5px;color:#235cc3;font-weight:700}section{background:white;border:1px solid #d6e0ea;border-radius:14px;padding:18px;margin-bottom:16px}.flex{display:flex;gap:10px;align-items:center;flex-wrap:wrap}select,button{max-width:100%;border:1px solid #b9c8d9;padding:9px;border-radius:8px;background:white;color:#142740;font:inherit}select{flex:auto}button{cursor:pointer}button:hover,button:focus{background:#eaf3ff}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(127px,1fr));gap:8px;margin:16px 0}.tiles div{padding:10px;background:#f1f6fc;border-radius:9px}.tiles b{font-size:22px;display:block}.good{color:#057552}.bad{color:#b0313c}svg{width:100%;min-width:650px;display:block}#chart,.scroll{overflow:auto}#facts{font-weight:600;margin-top:12px}table{border-collapse:collapse;font-size:15px;width:100%;white-space:nowrap}td,th{text-align:right;padding:8px;border-bottom:1px solid #dce5ee}td:first-child,th:first-child{text-align:left}th{color:#485e78}tr.sel{background:#ebf3ff}a{color:#185baa}summary{cursor:pointer;font-weight:650}.tip{border-left:4px solid #2475ba;padding-left:12px}li{margin:8px 0}
+</style>
+<main><header>MES FUTURES &nbsp; / &nbsp; 7-TICK ASK BARS &nbsp; / &nbsp; SIMULATION</header>
+<h1>Deep pullbacks to a fresh swing</h1>
+<p>First eligible entry per day, 06:30–13:00 Pacific. Each setup targets the prior extreme and risks the same number of ticks. All totals include two ticks per exit and exclude commissions.</p>
+<section><div class=flex><label for=group>Replay</label><select id=group></select></div>
+<div id=summary class=tiles></div>
+<div class=flex><button id=prev aria-label="Previous entry">←</button><select id=trade aria-label="Trade"></select><button id=next aria-label="Next entry">→</button>
+<label><input type=checkbox id=hide> Hide outcome</label></div>
+<div id=facts></div><div id=chart></div>
+<small><b style="color:#ac6900">━ 8 EMA</b> &nbsp; <b>━ 24 EMA</b> &nbsp; Shading marks the pullback through confirmation. Hover over a bar for prices. Levels show intended orders before costs.</small>
+<p id=detail></p>
+<details><summary>Trade ledger for this replay</summary><div class=scroll><table id=ledger></table></div></details>
+</section>
+<section><h2>How much room was left?</h2><p>MESZ26, 30 sessions. The same EMA and ADX rules apply throughout this table. Each row starts its own search at the open. The reversal used seven ticks in every qualifying example.</p>
+<div class=scroll><table><tr><th>Depth</th><th>Room</th><th>Wins</th><th>Win rate</th><th>Ticks</th><th>Stress</th><th>MESU26 ticks</th></tr>
+<tr><td>16–20</td><td>9–13</td><td>18 / 25</td><td>72%</td><td>+71</td><td>−13</td><td>−98</td></tr>
+<tr><td>21–24</td><td>14–17</td><td>12 / 20</td><td>60%</td><td>+16</td><td>−60</td><td>+17</td></tr>
+<tr class=sel><td>25–31</td><td>18–24</td><td>13 / 18</td><td>72%</td><td>+132</td><td>+68</td><td>+89</td></tr>
+<tr><td>32–37</td><td>25–30</td><td>2 / 5</td><td>40%</td><td>−35</td><td>−39</td><td>+26</td></tr></table></div>
+<p class=tip>On the same 18 entries, a fixed +7/−14 chart bracket also won 13 times but lost 15 ticks. The swing bracket earned 132. It also exposed the account to a larger individual loss, up to 26 ticks in this sample.</p>
+<h2>Rules to test on new days</h2><ol>
+<li>Identify a new high above a confirmed swing and all intervening highs. Mirror the setup for shorts. Use the more extreme wick of the final impulse bar and first opposing bar as the target.</li>
+<li>On the last impulse bar, require the 8 EMA above the 24 by at least 12 ticks. Their three-bar average changes must be at least 0.84 and 1.00 ticks per bar respectively (40° and 45° using the arctangent). Require Wilder ADX(14) ≥ 35 and +DI above −DI. The EMA and ADX replays each omit the other pre-pullback strength test.</li>
+<li>Allow 2–6 consecutive opposing bodies. Keep the EMAs in order throughout. At the first trend-colored close the 24 EMA must be flat or favorable over three bars. Require 18–24 ticks left to the origin. A 24 touch means a wick or body reaches or passes its own bar’s 24 EMA during the pullback or signal bar.</li>
+<li>Enter at the signal close, score from the next bar, and stop after this trade. No trailing, recovery or size increases. Stress assumes one tick worse entry with the swing fixed, a newly mirrored stop, one tick through the target to confirm a fill, and a third tick of exit cost.</li>
+</ol>
+<h2>What could change the conclusion?</h2>
+<p>MESZ26 covered November 2–December 11, 2026. Of the 18 EMA + ADX first trades, 11 occurred before 08:00 (8 wins, +82). Taking every non-overlapping entry gave 22 wins in 34 attempts and +149 ticks. The 24 touch condition yielded +170 on 13 first trades, but only +98 over all 18 entries.</p>
+<p>We tried 378 initial combinations plus follow-up filters. Repeatedly selecting the best historical score for the next five dates lost 63 ticks over the last 20 dates. The recommended settings were chosen after reviewing both contracts. Resampling MESZ26 sessions gives a wide 95% interval of −2.3 to +16.1 ticks per trade for EMA + ADX, even before accounting for selection.</p>
+<p>MESU26 uses 32 earlier sessions rebuilt from less granular ask data. Neither contract verifies bid fills, timing, queue position or fees. A swing touch on an ask chart may not be executable. For new sessions, record the actual bid and ask, commissions, first boundary reached, and any unresolved trades.</p>
+</section></main>
+<script>
+const data=__DATA__, $=id=>document.getElementById(id),g=$('group'),t=$('trade'),sign=v=>v>0?'+'+v:String(v),price=v=>Number(v).toFixed(2);
+for(let r of data)g.add(new Option(r.name));
+function load(){
+ const s=data[g.selectedIndex],rr=s.results,n=rr.length,w=rr.filter(a=>a.base_net>0).length;
+ t.replaceChildren();let net=0,stress=0,peak=0,dd=0;
+ rr.forEach((r,j)=>{t.add(new Option((j+1)+' · '+r.day+'  '+r.time.slice(0,8)+' PT · '+r.side));net+=+r.base_net;peak=Math.max(peak,net);dd=Math.max(dd,peak-net);stress+=r.both_net-1});
+ $('summary').innerHTML=[['Days traded',n+' / '+s.days],['Wins',w+' / '+n],['Win rate',(100*w/n).toFixed(1)+'%'],['Ticks',sign(net)],['Stress ticks',sign(stress)],['Drawdown',dd+' ticks']].map(([a,b])=>'<div><small>'+a+'</small><b>'+b+'</b></div>').join('');
+ draw()
+}
+function draw(){
+ const rr=data[g.selectedIndex].results,j=t.selectedIndex,r=rr[j],hidden=$('hide').checked,cc=hidden?r.candles.slice(0,20):r.candles;
+ $('facts').textContent=r.bars+' opposing bars · '+r.depth+' ticks deep · '+r.room+' ticks left · ADX '+(+r.adx).toFixed(1)+' · EMA gap '+(+r.gap).toFixed(1)+' ticks';
+ const hi=Math.max(+r.stop,+r.target,...cc.flatMap(b=>[b[2],b[5],b[6]]))+1,lo=Math.min(+r.stop,+r.target,...cc.flatMap(b=>[b[3],b[5],b[6]]))-1;
+ const step=762/cc.length,x=i=>12+(i+.5)*step,y=v=>18+314*(hi-v)/(hi-lo),w=step*.61;
+ let svg='<svg viewBox="0 0 938 365" role="img" aria-label="Range bars and EMAs, including entry, stop and target">';
+ svg+='<rect fill="#f0f5ff" x="'+(x(19-r.bars)-step/2)+'" y="10" width="'+(step*(+r.bars+1))+'" height="327"/>';
+ for(let v=Math.ceil(lo);v<=hi;v+=2)svg+='<path stroke="#e2e8ee" d="M10 '+y(v)+' H780"/>';
+ for(const [v,lab,c] of [[r.target,'Target','#077259'],[r.entry,'Entry','#214dc5'],[r.stop,'Stop','#b53142']]){
+ svg+='<path stroke="'+c+'" stroke-width="1.8" stroke-dasharray="6 3" d="M'+(lab==='Target'?x(18-r.bars):x(19))+' '+y(v)+' H786"/><text x="794" y="'+(y(v)+5)+'" fill="'+c+'" font-weight="600">'+lab+' '+price(v)+'</text>'}
+ for(const a of [5,6])svg+='<polyline points="'+cc.map((b,i)=>x(i)+','+y(b[a])).join(' ')+'" stroke="'+(a===5?'#d08b0a':'#182633')+'" stroke-width="3.3" fill="none"/>';
+ cc.forEach(([time,o,h,l,c,f,s],i)=>{
+ let ink=c>o?'#2556d9':'#da4040';
+ svg+='<g><title>'+time+' PT • O '+o+' H '+h+' L '+l+' C '+c+' • EMA 8 '+f+' / 24 '+s+'</title><line x1="'+x(i)+'" y1="'+y(h)+'" x2="'+x(i)+'" y2="'+y(l)+'" stroke="#1a2b3b" stroke-width="1.6"/><rect x="'+(x(i)-w/2)+'" width="'+w+'" y="'+y(Math.max(c,o))+'" height="'+Math.max(1,Math.abs(y(o)-y(c)))+'" fill="'+ink+'"/><rect x="'+(x(i)-step/2)+'" width="'+step+'" height="339" fill="transparent"/></g>'});
+ $('chart').innerHTML=svg+'<text fill="#2448ae" text-anchor="middle" x="'+x(19)+'" y="356">▲ Entry</text></svg>';
+ $('detail').innerHTML='Reached the '+r.touch+' EMA. '+(hidden?'Outcome hidden.':'<b class="'+(r.base_net>0?'good':'bad')+'">'+sign(r.base_net)+' ticks</b> at '+r.exit_time+' PT. Same entry with +7/−14 yielded '+sign(r.old_net)+' ticks.');
+ $('ledger').innerHTML='<tr><th>Session</th><th>PT</th><th>Side</th><th>Entry</th><th>Target</th><th>Stop</th><th>Room</th><th>Net</th></tr>'+rr.map((a,k)=>'<tr class="'+(k===j?'sel':'')+'"><td><button data-k="'+k+'">'+a.day+'</button></td>'+[a.time.slice(0,8),a.side,price(a.entry),price(a.target),price(a.stop),a.room,hidden?'—':sign(a.base_net)].map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')
+}
+$('ledger').onclick=e=>{if(e.target.dataset.k!=null){t.selectedIndex=+e.target.dataset.k;draw();t.scrollIntoView({block:'center'})}};
+g.onchange=load;t.onchange=draw;$('hide').onchange=draw;
+for(const [id,d] of [['next',1],['prev',-1]])$(id).onclick=()=>{t.selectedIndex=(t.selectedIndex+d+t.length)%t.length;draw()};
+load();
+</script></html>

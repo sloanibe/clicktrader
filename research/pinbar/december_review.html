@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>December 3 · Pin bar replay</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f8;color:#172d40;font:16px/1.55 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main,header>div{margin:auto;width:min(1140px,94%)}header{background:#102b3d;color:white;padding:38px 0 46px}h1,h2,h3,p{margin:0 0 13px}
+h1,h2{letter-spacing:-.035em;line-height:1.18}h1{font-size:clamp(32px,4vw,48px)}h2{font-size:26px}h3{font-size:18px}
+header p{color:#dce9ed;font-size:18px;max-width:850px}small,.tag,label{font-weight:700;font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+.tag{color:#77e2c5;display:block;margin-bottom:12px}section{padding:26px;background:white;border-radius:14px;border:1px solid #d8e1e7;margin:18px 0}
+section:first-child{margin-top:-24px}.row{display:flex;flex-wrap:wrap;gap:12px;align-items:start}.row>div{flex:1;min-width:min(315px,100%)}
+.muted,small,label{color:#496377}.muted{font-size:14px}.good{color:#06715d}.bad{color:#b33327}strong,b{font-weight:700}
+.scroll{overflow:auto;margin:12px 0 18px}table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:14px}
+th,td{border-bottom:1px solid #e3e9ed;text-align:right;padding:9px}th{color:#41586d;background:#f0f5f7;font-size:13px}
+td:first-child,th:first-child{text-align:left}tr:hover{background:#f5faf9}tr.focus{background:#e2f6ef}
+a{color:#006b74}a:hover{text-decoration:none}select,input{font:inherit;letter-spacing:0;max-width:100%}select{font-size:16px;padding:9px;background:#fff;border:1px solid #90a9b9;border-radius:7px;color:inherit;display:block}
+button{background:#e7eff5;color:#183e57;border:0;border-radius:7px;padding:11px;cursor:pointer;font-weight:600}button:hover{background:#cde5ee}
+#stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px;margin:15px 0}
+#stats>div,.box{padding:12px;background:#f3f7f9;border-radius:9px}#stats strong{display:block;font-size:25px}
+svg{width:100%;height:auto;display:block}input{accent-color:#007565;width:100%}summary{cursor:pointer;font-weight:650;color:#165578;margin-bottom:10px}
+li{margin:6px 0}footer{padding:2px 10px 30px}.note{border-left:4px solid #e3a737;padding:8px 15px;background:#fff8e8}
+@media(max-width:620px){section{padding:16px}th,td{padding:7px}h2{font-size:22px}header p{font-size:16px}.row{gap:7px}}
+@media print{section{break-inside:avoid}header{background:white;color:#123}header p,.tag{color:#234}body{background:white}table,th{font-size:10px}th,td{padding:4px}}
+</style>
+<header><div><span class="tag">MESZ26  /  7-tick range bars  /  03 Dec 2026  /  Pacific</span>
+<h1>One winning pin, two different mornings</h1>
+<p>P604 reached the daily goal when the pin strategy started flat. Two earlier EMA trades left the combined strategy 15 ticks down. The same pin then exited at breakeven.</p>
+</div></header>
+<main>
+<section>
+<h2>What changed with two ticks on exit?</h2>
+<p>Every buy and sell starts at the signal close using the ask chart as a proxy. Each exit costs two ticks. The replay finishes at +7 net before commissions. A −14 chart stop realizes −16.</p>
+<div class="scroll"><table>
+<thead><tr><th>Current signals</th><th>Dec 3</th><th>Dec 3 entries</th><th>One and done</th><th>Goal days</th><th>30-day ticks</th><th>Worst day</th></tr></thead>
+<tbody>
+<tr><td>Pins only</td><td class="good">+7</td><td>1</td><td>23</td><td>27</td><td>+73</td><td>−79</td></tr>
+<tr><td>EMA only</td><td>−35</td><td>7</td><td>25</td><td>26</td><td>−10</td><td>−118</td></tr>
+<tr><td>Combined</td><td class="bad">−143</td><td>18</td><td>24</td><td>28</td><td>+7</td><td>−143</td></tr>
+<tr><td>Combined, three entries max</td><td>−15</td><td>3</td><td>24</td><td>26</td><td>+143</td><td>−15</td></tr>
+<tr class="focus"><td>Combined, 4 ticks / 55° with limits</td><td class="good">+7</td><td>5</td><td>26</td><td>29</td><td>+171</td><td>−32</td></tr>
+</tbody></table></div>
+<p>The earlier −97 used one tick on entry and zero on exit. The new −143 includes <b>−103 from 12 pins</b> and <b>−40 from six EMA entries</b>. Changing costs changes which trades are available. The other 29 mornings together earned +150 under the current combined rules.</p>
+<p class="muted">Results are simulated. Both combined tests take the first eligible signal from either family and share the same daily balance. The 4 / 55 example keeps the current EMA entries, filters pins and limits recovery to five entries with a −32 risk budget.</p>
+</section>
+<section>
+<div class="row"><div><small>First pin · P604</small><h2>It touched the target exactly</h2>
+<p>The 06:55:37.492 long entered at <b>7383.25</b>. Its low was 7380.50, 11 ticks adverse. The 06:56:30.060 bar opened at 7385.50, nine ticks above entry. The modeled exit at <b>7385.00</b> earned seven.</p>
+<p>That same bar closed down at 7383.75. In recovery the target was 24 ticks away. This opposite close earned two gross and zero net.</p></div>
+<div class="box"><small>P604 · price relative to entry, in ticks</small><svg id="bars" viewBox="0 0 445 230" role="img" aria-label="P604 bars. Low minus eleven ticks, high plus nine, final close plus two."></svg>
+<div class="muted">The first candle is the signal. Only subsequent candles can trigger exits. <a href="p604.csv">Bar data</a></div></div></div>
+<p class="note">If a target required one more tick through the price, P604 would scratch. Unrestricted pins would then finish at −103 on December 3. Filtered pins at 4 / 55 would wait for P608 and still finish at +7. This is a sensitivity test, not a measured fill probability.</p>
+</section>
+<section id="replay"><small>Interactive replay</small><h2>Follow the recovery, trade by trade</h2>
+<div class="row"><label>Scenario<select id="scenario"></select></label><label>Trading day<select id="day"></select></label>
+<button style="align-self:end" id="reset">Return to Dec 3</button></div>
+<div id="stats" aria-live="polite"></div>
+<div class="box"><svg viewBox="0 0 760 150" id="path" role="img" aria-label="Running realized balance after each exit"></svg></div>
+<div id="ledger" class="scroll"></div>
+<p class="muted">Balance is realized ticks after each exit. Needed move includes the exit cost. Flip means an opposite-color close that preserves breakeven or better. The 4 / 55 and other filtered replays all use a maximum of five entries and the −32 budget. Previous costs use one tick on entry alone.</p>
+</section>
+<section><small>Pin quality</small><h2>Which signals changed the day?</h2>
+<div class="scroll"><table><thead><tr><th>Pin</th><th>Time</th><th>Body</th><th>Wick clearance</th><th>8 EMA</th><th>24 EMA</th><th>Combined V1</th><th>4 / 55 decision</th></tr></thead>
+<tbody>
+<tr><td>P604 · long</td><td>06:55</td><td>2</td><td>5.49</td><td>73.9°</td><td>63.3°</td><td>0</td><td>Keep</td></tr>
+<tr><td>P605 · long</td><td>06:57</td><td>1</td><td>3.24</td><td>71.2°</td><td>62.7°</td><td>−16</td><td>Too close</td></tr>
+<tr><td>P606 · long</td><td>07:16</td><td>2</td><td>4.24</td><td>73.5°</td><td>48.9°</td><td>−16</td><td>Slow slope</td></tr>
+<tr><td>P607 · long</td><td>07:19</td><td>0</td><td>3.74</td><td>72.9°</td><td>65.9°</td><td>−16</td><td>Too close</td></tr>
+<tr><td>P608 · short</td><td>07:37</td><td>2</td><td>7.66</td><td>77.4°</td><td>69.3°</td><td>+23</td><td>Keep</td></tr>
+</tbody></table></div>
+<p>P604 and P606 share the same body size and nearly the same fast slope. The difference is the slow EMA. Filtering those three losses saves 48 ticks. E747 adds four ticks and P608 then needs only 20 gross. Its +18 net finishes the day at 07:38:21.384. In the original sequence P608 earned more but left the day at −36.</p>
+<p>Wick clearance measures the nearest end of the wick to the 8 EMA at the signal close. For these seven-tick bars, a clearance of four equals an eleven-tick close-to-EMA distance. Slopes are measured in the direction of the trade over three bars.</p>
+</section>
+<section><small>One change at a time · unrestricted recovery</small>
+<h2>Body size and slope alone were inconsistent</h2>
+<p>Each row changes one V1 constraint. The first two result columns use pins alone. In combined columns the existing EMA entries stay eligible. MESU26 uses 32 earlier ask sessions with pins alone.</p>
+<div id="filters" class="scroll"></div>
+<p>Moving the entry cutoff from 11:00 to 08:00 reduced December 3 to −52 in the combined run. Changing the chart stop anywhere from 7 to 21 ticks in the tested set never made that combined day profitable. Requiring the wick to reach the prior open would have excluded P604 by one tick.</p>
+<div class="box"><h3>How sensitive is wick clearance?</h3><label for="air">Minimum clearance · combined, current 24 EMA, no cap</label>
+<input type="range" min="0" max="50" value="25" step="1" id="air"><div aria-live="polite" id="value"></div></div>
+<p style="margin-top:12px">The combined replay reached +210 at 4.25–4.60 ticks, but fell to −40 at 4.65. P606 missed 4.25 by just 0.0098 tick. Missing a single entry, P298 on November 20, took the unrestricted 4.25 replay from +7 to −231 that day. A −32 budget limited that simulated loss to −32.</p>
+</section>
+<section><small>Fixed size · five entries maximum · −32 risk budget</small><h2>Which rule is worth testing next?</h2>
+<p>Keep the 0–2 tick body, ≥5 tick wick, aligned EMAs, ≥60° fast slope and other V1 conditions. Compare the current 3 / 45 with <b>4 ticks of clearance and a 55° slow slope</b> on fresh data. Before each entry, require room for a full stop including exit cost. With a three-tick exit, two stops cost 34 and a second entry after a stop is blocked.</p>
+<div id="tests" class="scroll"></div>
+<p class="muted">All totals are ticks. Goal days, Dec 3, worst, through and exit 3 refer to the combined MESZ26 replay. Through requires one extra tick of excursion at target with no additional credit. Exit 3 charges three instead of two ticks.</p>
+<p>For 4 / 55, nine nearby combinations of 3.75–4.25 ticks and 52.5–57.5° all earned +171 combined. The earlier pin-only totals ranged from +21 to +69. With a third exit tick, earlier 4 / 55 pins lost 17. The older sample had no comparable V4 EMA stream and seven mornings without a qualifying 4 / 55 pin.</p>
+<p>With the same limits, current combined signals earned +142. The 4 / 55 change added 38 on December 3, improved December 9 by 30 and lost 39 on November 3. The other 27 daily totals were identical. Excluding December 3, the filtered total was +164 versus +173 for current signals with limits.</p>
+<p class="note"><b>The key distinction is trade selection versus recovery.</b> Scoring every eligible morning pin separately on MESZ26, even overlapping trades, produced 384 wins in 583 attempts and −496 ticks. At 4 / 55, 227 of 348 won for −347. The daily result depends on taking one opportunity at a time and quitting at the goal.</p>
+</section>
+<section><h2>How to read the evidence</h2>
+<p>The combined 4 / 55 run had 39 trades, including 26 one-and-done mornings. One additional tick of fees per trade after the replay would reduce +171 to +132. An extra tick on entry instead, with paths recomputed, yielded +132 as well. Shorts accounted for +136 of +171. A matching bid stream is the most important missing check.</p>
+<p>Freeze the rules for the next paper sample. Record synchronized bid and ask quotes, actual order times, touches versus trades through, fill prices and fees. Compare current pins, 4 / 55 pins and the same two combined runs with identical limits. Review missed entries, no-trade days and the worst loss alongside goal counts.</p>
+<details><summary>Data, exits and model selection</summary>
+<ul>
+<li>30 native MESZ26 dates, November 2–December 11, 2026, including two short records on November 26–27. Omitting both leaves +157 combined at 4 / 55. All primary trades resolved. The 13:00 cutoff sensitivity with unrestricted pins had one unresolved entry excluded from totals.</li>
+<li>MESU26 uses rebuilt ask bars on 32 earlier days in June–September. Construction, pace and contract differ. These dates were used in earlier research. No untouched validation sample remains here.</li>
+<li>746 automatic pin labels matched. Recompute occupancy from all candidates as rules change. The 690 originally visible markers reproduce the same baseline. Use auto V4 two-bar B, A and A+ EMA signals. No R1, R3 or marginal trades. Entries run 06:30 to before 11:00 PT. Positions may finish later. Invalid range bars and the next 120 bars are excluded from pin detection.</li>
+<li>Hold one position. The next bar starts the exit check. Stop and target precede an opposite close. After a favorable excursion, take the first opposite close at or above net breakeven in the trade direction. Same-bar reentry at the close is allowed. The day ends on reaching +7 net or on exhausting eligible entries or limits.</li>
+<li>Under the requested pricing model, fills use ask-chart moves for both directions. No extra spread or entry cost. The exit charge applies once to all exits. Neither bid-side bars nor execution order within a bar can be verified. Bar times identify the bar containing an exit, not the exact instant of a fill.</li>
+<li>84 individual settings plus 2,592 combinations with 734 distinct native signal lists. Selecting by the weaker of touch and through results after one tick per trade on the first 20 days, with a −32 budget, yielded +132 before fees on those days. That choice lost 6 on the next nine excluding December 3, 32 on December 3 and 7 on the earlier contract. The 4 / 55 study used observed outcomes and is exploratory.</li>
+</ul></details>
+<p class="muted">Historical research only. Costs, latency and liquidity can change results. See <a href="https://www.nfa.futures.org/rulebooksql/rules.aspx?RuleID=9025&amp;Section=9">NFA guidance on hypothetical performance</a>.</p>
+</section>
+<footer class="muted"><b>Research files</b> &nbsp; <a href="dec03.csv">December 3</a> · <a href="selected_trades.csv">Trade logs</a> · <a href="selected_days.csv">Daily results</a> · <a href="filters.csv">Single changes</a> · <a href="stability.csv">Stress tests</a> · <a href="miss_one.csv">Missed entries</a> · <a href="grid.csv">Full grid</a> · <a href="README.md">Reproduction notes</a></footer>
+</main>
+<script>
+const data=/*PAYLOAD*/;
+const $=id=>document.getElementById(id);
+const fmt=v=>Number(v)>0?'+'+v:String(v).replace('-','−');
+function signed(n){return '<b class="'+(n>0?'good':n<0?'bad':'')+'">'+fmt(n)+'</b>'}
+function table(id,head,rows,focus=-1){
+  $(id).innerHTML='<table><thead><tr>'+head.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+
+    rows.map((r,i)=>'<tr class="'+(i===focus?'focus':'')+'">'+r.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+}
+const paths=data.paths;
+const days=[...new Set(paths['Combined · current'].map(r=>r[0]))].sort();
+for(const title of Object.keys(paths))$('scenario').add(new Option(title,title));
+for(const d of days)$('day').add(new Option(d,d));
+$('day').value='2026-12-03';
+$('scenario').value='Combined · 4 ticks / 55°';
+function replay(){
+  let all=paths[$('scenario').value], rows=all.filter(r=>r[0]===$('day').value);
+  let values=[0,...rows.map(r=>Number(r[12]))], last=values.at(-1);
+  let totals=days.map(d=>Number(all.filter(r=>r[0]===d).at(-1)?.[12]||0));
+  $('stats').innerHTML=[['Day ticks',signed(last)],['Entries',rows.length],['Lowest balance',fmt(Math.min(...values))],
+   ['30-day ticks',signed(totals.reduce((a,b)=>a+b,0))],['Goal days',totals.filter(x=>x===7).length+' / 30']].map(
+    ([name,value])=>'<div><small>'+name+'</small><strong>'+value+'</strong></div>').join('');
+  let low=Math.min(-3,...values),high=Math.max(7,...values),y=v=>22+(high-v)*100/(high-low),x=i=>45+680*i/(values.length-1||1);
+  let color=last>=0?'#007761':'#ae392b';
+  let path=[7,0,low].map(v=>'<path stroke="#b9c9d1" stroke-dasharray="4 4" d="M42 '+y(v)+'H730"/>'+
+  '<text x="36" y="'+(y(v)+4)+'" text-anchor="end" font-size="12" fill="#456">'+fmt(v)+'</text>').join('');
+  if(y(0)-y(7)<15)path=path.replace('y="'+(y(7)+4)+'"','y="'+(y(7)-7)+'"');
+  path+='<polyline points="'+values.map((v,i)=>x(i)+','+y(v)).join(' ')+'" stroke="'+color+'" fill="none" stroke-width="2.5"/>';
+  $('path').innerHTML=path+values.map((v,i)=>'<circle cx="'+x(i)+'" cy="'+y(v)+'" r="4" fill="'+color+'"><title>'+
+    (i?rows[i-1][1]:'Start')+' '+fmt(v)+'</title></circle>'+((values.length<16||i%2===0||i===values.length-1)?
+    '<text x="'+x(i)+'" y="146" font-size="12" fill="#375064" text-anchor="middle">'+(i?rows[i-1][1]:'Start')+'</text>':'')).join('');
+  table('ledger',['ID','Side','Entry PT','Price','Prior','Needed','Exit bar PT','Reason','Chart exit','Fill','Ticks','Balance'],
+    rows.map(([day,id,side,time,entry,prior,need,exit,reason,chart,fill,pnl,total])=>[id,side,time,(+entry).toFixed(2),fmt(prior),need,exit,reason,(+chart).toFixed(2),(+fill).toFixed(2),signed(+pnl),signed(+total)]),
+    rows.findIndex(r=>r[1]==='P604'));
+}
+$('scenario').onchange=$('day').onchange=replay;
+$('reset').onclick=()=>{$('day').value='2026-12-03';replay()};
+replay();
+table('filters',['V1 change','Pins · 30d','Pins · Dec 3','Both · 30d','Both · Dec 3','Pins · prior 32d'],data.changes.map(([label,...r])=>[label,...r.map(signed)]),10);
+table('tests',['Air / 24 EMA','Goal days','Both · 30d','Dec 3','Worst','Pins · 30d','Pins · prior 32d','Through','Exit 3'],data.results.map(([label,goals,...r])=>[label,goals,...r.map(signed)]),3);
+$('air').oninput=()=>{const [a,n,d]=data.nearby[+$('air').value];$('value').innerHTML='<b>'+(+a).toFixed(2)+' ticks</b> &nbsp; · &nbsp; Dec 3 '+signed(d)+' &nbsp; · &nbsp; 30 sessions '+signed(n)};
+$('air').oninput();
+function candles(){
+  const y=v=>99-v*9;
+  let chart=[9,0,-11].map(v=>'<path stroke="#b2c6d0" stroke-dasharray="4 3" d="M35 '+y(v)+'H428"/><text x="2" fill="#334f60" y="'+(y(v)+4)+'" font-size="13">'+fmt(v)+'</text>').join('');
+  for(const [i,[o,h,l,c]] of [[-2,0,-7,0],[1,5,-2,-2],[-3,2,-5,-5],[-6,-1,-8,-8],[-9,-4,-11,-4],[-3,2,-5,2],[3,8,1,8],[9,9,2,2]].entries()){
+    let x=58+49*i,color=c>o?'#007763':'#b63d33';
+    chart+='<path stroke="'+color+'" stroke-width="2" d="M'+x+' '+y(l)+'V'+y(h)+'"/><rect fill="'+color+'" x="'+(x-10)+'" y="'+Math.min(y(o),y(c))+'" width="20" height="'+Math.abs(y(c)-y(o))+'"/><text x="'+x+'" y="222" fill="#35475c" text-anchor="middle" font-size="12">'+(i||'P604')+'</text>';
+  }
+  $('bars').innerHTML=chart;
+}
+candles();
+</script></html>
